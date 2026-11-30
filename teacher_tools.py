@@ -90,7 +90,7 @@ class TeacherToolsFrame(ThemedMixin, ctk.CTkFrame):
         self.timer_display.pack(pady=(36, 12))
 
         self.timer_status = self.styled(
-            ctk.CTkLabel(self.timer_card, text="Süre ayarlandı • Başlatmaya hazır", font=font(12)), TEXT_SECONDARY
+            ctk.CTkLabel(self.timer_card, text="Hazır", font=font(12)), TEXT_SECONDARY
         )
         self.timer_status.pack(pady=(0, 16))
 
@@ -120,7 +120,7 @@ class TeacherToolsFrame(ThemedMixin, ctk.CTkFrame):
 
         self.timer_start_btn = self.styled(
             ctk.CTkButton(
-                self.timer_ctrl_frame, text="▶ Başlat", width=130, height=40, corner_radius=8,
+                self.timer_ctrl_frame, text="Başlat", width=130, height=40, corner_radius=8,
                 font=font(13, bold=True), command=self._toggle_timer,
             ),
             BTN_SUCCESS,
@@ -138,7 +138,7 @@ class TeacherToolsFrame(ThemedMixin, ctk.CTkFrame):
 
         self.timer_reset_btn = self.styled(
             ctk.CTkButton(
-                self.timer_ctrl_frame, text="↺ Sıfırla", width=96, height=40, corner_radius=8,
+                self.timer_ctrl_frame, text="Sıfırla", width=96, height=40, corner_radius=8,
                 font=font(11, bold=True), border_width=1, command=self._reset_timer,
             ),
             BTN_INNER,
@@ -156,8 +156,8 @@ class TeacherToolsFrame(ThemedMixin, ctk.CTkFrame):
         self._timer_seconds_total = minutes * 60
         self._timer_seconds_left = self._timer_seconds_total
         self._update_timer_display()
-        self.timer_start_btn.configure(text="▶ Başlat")
-        self.timer_status.configure(text=f"{minutes} dakikalık süre hazırlandı")
+        self.timer_start_btn.configure(text="Başlat")
+        self.timer_status.configure(text=f"{minutes} dakika")
 
     def _add_timer_minute(self):
         self._timer_seconds_left += 60
@@ -166,14 +166,14 @@ class TeacherToolsFrame(ThemedMixin, ctk.CTkFrame):
     def _toggle_timer(self):
         if self._timer_running:
             self._cancel_timer()
-            self.timer_start_btn.configure(text="▶ Devam Et")
-            self.timer_status.configure(text="Sayaç duraklatıldı")
+            self.timer_start_btn.configure(text="Devam Et")
+            self.timer_status.configure(text="Duraklatıldı")
         else:
             if self._timer_seconds_left <= 0:
                 self._timer_seconds_left = self._timer_seconds_total
             self._timer_running = True
-            self.timer_start_btn.configure(text="⏸ Duraklat")
-            self.timer_status.configure(text="Süre işliyor...")
+            self.timer_start_btn.configure(text="Duraklat")
+            self.timer_status.configure(text="Süre işliyor")
             self._timer_tick()
 
     def _timer_tick(self):
@@ -185,16 +185,16 @@ class TeacherToolsFrame(ThemedMixin, ctk.CTkFrame):
             self._timer_after_id = self.after(1000, self._timer_tick)
         else:
             self._timer_running = False
-            self.timer_start_btn.configure(text="▶ Yeniden Başlat")
-            self.timer_status.configure(text="SÜRE TAMAMLANDI!")
+            self.timer_start_btn.configure(text="Yeniden Başlat")
+            self.timer_status.configure(text="Süre doldu")
             self.sound.play_timer_alarm()
 
     def _reset_timer(self):
         self._cancel_timer()
         self._timer_seconds_left = self._timer_seconds_total
         self._update_timer_display()
-        self.timer_start_btn.configure(text="▶ Başlat")
-        self.timer_status.configure(text="Sayaç sıfırlandı")
+        self.timer_start_btn.configure(text="Başlat")
+        self.timer_status.configure(text="Sıfırlandı")
 
     def _update_timer_display(self):
         mins, secs = divmod(self._timer_seconds_left, 60)
@@ -324,7 +324,7 @@ class TeacherToolsFrame(ThemedMixin, ctk.CTkFrame):
         header_frame.pack(fill="x", padx=12, pady=(10, 6))
 
         self.notes_title_lbl = self.styled(
-            ctk.CTkLabel(header_frame, text="Akıllı Tahta Not Defteri ve Duyurular", font=font(13, bold=True)),
+            ctk.CTkLabel(header_frame, text="Ders Notları", font=font(13, bold=True)),
             TEXT_PRIMARY,
         )
         self.notes_title_lbl.pack(side="left")
@@ -355,7 +355,7 @@ class TeacherToolsFrame(ThemedMixin, ctk.CTkFrame):
 
     def _save_notes(self):
         self.dm.set_setting("quick_notes", self.notes_textbox.get("1.0", "end-1c"))
-        messagebox.showinfo("Bilgi", "Tahta notu başarıyla kaydedildi.")
+        messagebox.showinfo("Bilgi", "Değişiklikler kaydedildi.")
 
     def _clear_notes(self):
         self.notes_textbox.delete("1.0", "end")

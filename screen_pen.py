@@ -520,6 +520,7 @@ class ScreenPenHUD(ThemedMixin, ctk.CTkToplevel):
 
         self.select_tool("hand", play_sound=False)
         self.after(60, self._ensure_topmost_lock)
+        self._start_topmost_watchdog()
 
     # =========================================================================
     # İKONLAR, POPOVER (AÇILIR PENCERE) VE İPUCU (TOOLTIP)
@@ -862,20 +863,43 @@ class ScreenPenHUD(ThemedMixin, ctk.CTkToplevel):
             except Exception:
                 pass
 
+    def _force_win32_hwnd_topmost(self, win):
+        if sys.platform == "win32" and user32:
+            try:
+                if win and win.winfo_exists() and win.state() != "withdrawn":
+                    hwnd = user32.GetAncestor(win.winfo_id(), 2) or win.winfo_id()
+                    user32.SetWindowPos(hwnd, -1, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010)
+            except Exception:
+                pass
+
+    def _start_topmost_watchdog(self):
+        if not self.winfo_exists():
+            return
+        try:
+            if self.state() != "withdrawn":
+                self._ensure_topmost_lock()
+        except Exception:
+            pass
+        self.after(450, self._start_topmost_watchdog)
+
     def _ensure_topmost_lock(self):
         try:
             if self.draw_win.winfo_exists() and self.draw_win.state() != "withdrawn":
                 self.draw_win.attributes("-topmost", True)
                 self.draw_win.lift()
+                self._force_win32_hwnd_topmost(self.draw_win)
             if self.input_win.winfo_exists() and self.input_win.state() != "withdrawn":
                 self.input_win.attributes("-topmost", True)
                 self.input_win.lift()
+                self._force_win32_hwnd_topmost(self.input_win)
             if self.winfo_exists() and self.state() != "withdrawn":
                 self.attributes("-topmost", True)
                 self.lift()
+                self._force_win32_hwnd_topmost(self)
             if hasattr(self, "popover") and self.popover.winfo_exists() and self.popover.state() != "withdrawn":
                 self.popover.attributes("-topmost", True)
                 self.popover.lift()
+                self._force_win32_hwnd_topmost(self.popover)
             if self.on_raise_peers:
                 self.on_raise_peers()
         except Exception:
@@ -1459,9 +1483,51 @@ class ScreenPenHUD(ThemedMixin, ctk.CTkToplevel):
             self.canvas.coords(self._eraser_cursor_id, x - r, y - r, x + r, y + r)
             self.canvas.tag_raise(self._eraser_cursor_id)
 
+    def _invalidate_draw_bboxes(self, bboxes):
+        if sys.platform != "win32" or not user32 or not bboxes:
+            return
+        try:
+            from ctypes import wintypes
+            pad = max(16, int(self.current_width * 2) + 10)
+            hwnd_canvas = self.canvas.winfo_id()
+            hwnd_win = user32.GetAncestor(self.draw_win.winfo_id(), 2) or self.draw_win.winfo_id()
+            for bbox in bboxes:
+                if not bbox or len(bbox) < 4:
+                    continue
+                rect = wintypes.RECT(
+                    int(bbox[0] - pad),
+                    int(bbox[1] - pad),
+                    int(bbox[2] + pad),
+                    int(bbox[3] + pad),
+                )
+                user32.InvalidateRect(hwnd_canvas, ctypes.byref(rect), True)
+                user32.InvalidateRect(hwnd_win, ctypes.byref(rect), True)
+        except Exception:
+            pass
+
+    def _clear_shape_previews(self):
+        old_bboxes = []
+        for pid in list(self._shape_preview_ids):
+            try:
+                bb = self.canvas.bbox(pid)
+                if bb:
+                    old_bboxes.append(bb)
+            except Exception:
+                pass
+        self.canvas.delete("preview")
+        self._shape_preview_ids = []
+        if old_bboxes:
+            self._invalidate_draw_bboxes(old_bboxes)
+
     def _clear_eraser_cursor(self):
         if self._eraser_cursor_id is not None:
-            self.canvas.delete(self._eraser_cursor_id)
+            try:
+                bb = self.canvas.bbox(self._eraser_cursor_id)
+                self.canvas.delete(self._eraser_cursor_id)
+                if bb:
+                    self._invalidate_draw_bboxes([bb])
+            except Exception:
+                pass
             self._eraser_cursor_id = None
 
     def _register_canvas_item(self, itype: str, coords: list, opts: dict) -> int:
@@ -1590,9 +1656,14 @@ class ScreenPenHUD(ThemedMixin, ctk.CTkToplevel):
             return
 
         if self.current_tool in ("line", "arrow", "rect", "oval", "triangle"):
-            for pid in self._shape_preview_ids:
-                self.canvas.delete(pid)
+            if self._start_x is None or self._start_y is None:
+                return
+            self._clear_shape_previews()
             self._shape_preview_ids = self._create_preview_shape(self._start_x, self._start_y, event.x, event.y)
+            try:
+                self.canvas.update_idletasks()
+            except Exception:
+                pass
 
     def _on_input_up(self, event):
         if getattr(self, "_dragging_curtain", False):
@@ -1600,9 +1671,7 @@ class ScreenPenHUD(ThemedMixin, ctk.CTkToplevel):
             return
 
         if self.current_tool in ("line", "arrow", "rect", "oval", "triangle") and self._start_x is not None:
-            for pid in self._shape_preview_ids:
-                self.canvas.delete(pid)
-            self._shape_preview_ids = []
+            self._clear_shape_previews()
             if math.hypot(event.x - self._start_x, event.y - self._start_y) >= 3:
                 created_ids = self._commit_segmented_shape(self._start_x, self._start_y, event.x, event.y)
                 self.current_stroke_ids.extend(created_ids)
@@ -1638,6 +1707,7 @@ class ScreenPenHUD(ThemedMixin, ctk.CTkToplevel):
     def _create_preview_shape(self, x1, y1, x2, y2) -> list:
         w = self.current_width
         col = self.current_color
+        nx1, ny1, nx2, ny2 = min(x1, x2), min(y1, y2), max(x1, x2), max(y1, y2)
         if self.current_tool == "line":
             return [self.canvas.create_line(x1, y1, x2, y2, fill=col, width=w, capstyle="round", tags=("preview",))]
         if self.current_tool == "arrow":
@@ -1646,14 +1716,22 @@ class ScreenPenHUD(ThemedMixin, ctk.CTkToplevel):
                 arrow=tk.LAST, arrowshape=(14, 16, 6), tags=("preview",),
             )]
         if self.current_tool == "rect":
-            return [self.canvas.create_rectangle(x1, y1, x2, y2, outline=col, width=w, tags=("preview",))]
+            # 4 ayrı yuvarlatılmış çizgi ile çizim: GDI create_rectangle kalın köşe taşması/iz bırakma hatasını önler
+            return [
+                self.canvas.create_line(nx1, ny1, nx2, ny1, fill=col, width=w, capstyle="round", tags=("preview",)),
+                self.canvas.create_line(nx2, ny1, nx2, ny2, fill=col, width=w, capstyle="round", tags=("preview",)),
+                self.canvas.create_line(nx2, ny2, nx1, ny2, fill=col, width=w, capstyle="round", tags=("preview",)),
+                self.canvas.create_line(nx1, ny2, nx1, ny1, fill=col, width=w, capstyle="round", tags=("preview",)),
+            ]
         if self.current_tool == "oval":
-            return [self.canvas.create_oval(x1, y1, x2, y2, outline=col, width=w, tags=("preview",))]
+            return [self.canvas.create_oval(nx1, ny1, nx2, ny2, outline=col, width=w, tags=("preview",))]
         if self.current_tool == "triangle":
             mx = (x1 + x2) / 2.0
-            return [self.canvas.create_polygon(
-                mx, y1, x1, y2, x2, y2, fill="", outline=col, width=w, joinstyle="round", tags=("preview",),
-            )]
+            return [
+                self.canvas.create_line(mx, y1, x1, y2, fill=col, width=w, capstyle="round", tags=("preview",)),
+                self.canvas.create_line(x1, y2, x2, y2, fill=col, width=w, capstyle="round", tags=("preview",)),
+                self.canvas.create_line(x2, y2, mx, y1, fill=col, width=w, capstyle="round", tags=("preview",)),
+            ]
         return []
 
     def _commit_segmented_shape(self, x1, y1, x2, y2) -> list:

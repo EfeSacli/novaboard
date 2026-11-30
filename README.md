@@ -23,21 +23,21 @@
 - **Gerçek Bölgesel Silgi:** Boyutu ayarlanabilen (`8 px – 90 px`) ve yalnızca değdiği yeri silen gerçek silgi.
 - **Tahta Modları & Perde:** Şeffaf Ekran, Beyaz, Yeşil, Siyah, Kareli, Çizgili Tahta ve sürüklenebilir Ekran Perdesi.
 
-### 3. 🇬🇧 İngilizce 8-9. Sınıf B1 Seviyesi Kelime Oyunu & Sınıf Araçları
-- 100+ kelimelik 4 şıklı yarışma modu, ders sayacı (kronometre), rastgele grup oluşturucu ve hızlı tahta notu.
+### 3. 🇬🇧 2-12. Sınıf MEB Müfredatı Kelime Oyunu & Sınıf Araçları
+- 2'den 12. sınıfa kadar tüm MEB üniteleri, her ünitede 100 benzersiz İngilizce kelime, süreli/süresiz ve kelime/kalıp modları, 24 öğrenci profili ve canlı liderlik tablosu, ders sayacı, grup oluşturucu ve tahta notları.
 
 ---
 
-## 🚀 İndirme ve Kurulum Seçenekleri (`surumler/v1.2.2/`)
+## 🚀 İndirme ve Kurulum Seçenekleri (`surumler/v1.3.0/`)
 
-### 🪟 1. Windows (10 / 11) Sürümleri (Son Sürüm: v1.2.2)
-* 📦 **[Novaboard Windows Kurulumlu v1.2.2 (.exe)](https://github.com/EfeSacli/novaboard/releases/download/v1.2.2/Novaboard-Windows-Kurulumlu-v1.2.2.exe)** — Otomatik kurulum sihirbazı, masaüstü ve başlat menüsü kısayolu.
-* ⚡ **[Novaboard Windows Kurulumsuz Tek Dosya v1.2.2 (.exe)](https://github.com/EfeSacli/novaboard/releases/download/v1.2.2/Novaboard-Windows-Kurulumsuz-v1.2.2.exe)** — Kurulum gerektirmeden doğrudan tek tıkla çalışan taşınabilir `.exe`.
-* 🗂️ **[Novaboard Windows Kurulumsuz Hazır Klasör v1.2.2 (.zip)](https://github.com/EfeSacli/novaboard/releases/download/v1.2.2/Novaboard-Windows-Kurulumsuz-v1.2.2.zip)** — Zipten çıkartıp doğrudan çalıştırılabilen hazır klasör paketi.
+### 🪟 1. Windows (10 / 11) Sürümleri (Son Sürüm: v1.3.0)
+* 📦 **[Novaboard Windows Kurulumlu v1.3.0 (.exe)](https://github.com/EfeSacli/novaboard/releases/download/v1.3.0/Novaboard-Windows-Kurulumlu-v1.3.0.exe)** — Otomatik kurulum sihirbazı, masaüstü ve başlat menüsü kısayolu.
+* ⚡ **[Novaboard Windows Kurulumsuz Tek Dosya v1.3.0 (.exe)](https://github.com/EfeSacli/novaboard/releases/download/v1.3.0/Novaboard-Windows-Kurulumsuz-v1.3.0.exe)** — Kurulum gerektirmeden doğrudan tek tıkla çalışan taşınabilir `.exe`.
+* 🗂️ **[Novaboard Windows Kurulumsuz Hazır Klasör v1.3.0 (.zip)](https://github.com/EfeSacli/novaboard/releases/download/v1.3.0/Novaboard-Windows-Kurulumsuz-v1.3.0.zip)** — Zipten çıkartıp doğrudan çalıştırılabilen hazır klasör paketi.
 
-### 🐧 2. Pardus ETAP / Linux (MEB Fatih Akıllı Tahta) Sürümleri (Son Sürüm: v1.2.2)
-* 🐧 **[Novaboard Pardus Kurulumlu v1.2.2 (.deb)](https://github.com/EfeSacli/novaboard/releases/download/v1.2.2/Novaboard-Pardus-Kurulumlu-v1.2.2.deb)** — Pardus Paket Kurucu ile tek tıkla sisteme kurulan resmi `.deb` paketi.
-* 📦 **[Novaboard Pardus Kurulumsuz v1.2.2 (.zip)](https://github.com/EfeSacli/novaboard/releases/download/v1.2.2/Novaboard-Pardus-Kurulumsuz-v1.2.2.zip)** — Yönetici şifresi gerektirmeden `baslat.sh` veya `kurulum_pardus.sh` ile çalışan kurulumsuz Pardus paketi.
+### 🐧 2. Pardus ETAP / Linux (MEB Fatih Akıllı Tahta) Sürümleri (Son Sürüm: v1.3.0)
+* 🐧 **[Novaboard Pardus Kurulumlu v1.3.0 (.deb)](https://github.com/EfeSacli/novaboard/releases/download/v1.3.0/Novaboard-Pardus-Kurulumlu-v1.3.0.deb)** — Pardus Paket Kurucu ile tek tıkla sisteme kurulan resmi `.deb` paketi.
+* 📦 **[Novaboard Pardus Kurulumsuz v1.3.0 (.zip)](https://github.com/EfeSacli/novaboard/releases/download/v1.3.0/Novaboard-Pardus-Kurulumsuz-v1.3.0.zip)** — Yönetici şifresi gerektirmeden `baslat.sh` veya `kurulum_pardus.sh` ile çalışan kurulumsuz Pardus paketi.
 
 ---
 

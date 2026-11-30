@@ -54,15 +54,15 @@ class NovaboardApp:
         self.sound = SoundPlayer(self.dm)
         self.theme_mgr = ThemeManager(self.dm)
 
-        # 1. Yazı tipi ailesini global olarak uygula (Linux/Pardus'ta Segoe UI yerine sistem/Roboto kullan)
-        font_family = self.dm.get_setting("font_family", "Segoe UI")
-        if sys.platform != "win32" and font_family == "Segoe UI":
+        # 1. Yazı tipi ailesini global olarak uygula
+        font_family = self.dm.get_setting("font_family", "Inter")
+        if sys.platform != "win32" and font_family in ("Segoe UI", "Inter"):
             font_family = None
         if font_family:
             orig_font_init = ctk.CTkFont.__init__
 
             def _custom_font_init(font_self, family=None, *args, **kwargs):
-                if family is None or family == "Segoe UI":
+                if family is None or family in ("Segoe UI", "Inter"):
                     family = font_family
                 return orig_font_init(font_self, family=family, *args, **kwargs)
 

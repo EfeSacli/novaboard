@@ -4,9 +4,77 @@ import customtkinter as ctk
 # Akıllı tahta, projeksiyon ve masaüstü sistemleri için yüksek kontrastlı ve kurumsal temalar
 
 THEMES = {
+    "light": {
+        "id": "light",
+        "name": "Açık Tema (Kırık Beyaz & Zümrüt)",
+        "appearance_mode": "Light",
+        "bg_main": "#fafafa",          # Zinc 50 (Kırık beyaz)
+        "bg_sidebar": "#ffffff",       # Saf beyaz
+        "bg_card": "#ffffff",          # Saf beyaz kartlar
+        "bg_card_inner": "#f4f4f5",    # Zinc 100
+        "bg_hover": "#e4e4e7",         # Zinc 200
+        "border": "#e4e4e7",           # İnce Zinc 200 kenarlık
+        "text_primary": "#0f172a",     # Slate 900
+        "text_secondary": "#52525b",   # Zinc 600
+        "text_muted": "#71717a",       # Zinc 500
+        "accent": "#059669",           # Koyu Zümrüt (Emerald 600)
+        "accent_hover": "#047857",     # Emerald 700
+        "accent_text": "#ffffff",
+        "input_bg": "#ffffff",
+        "input_border": "#e4e4e7",
+        "input_text": "#0f172a",
+        "success": "#059669",
+        "success_hover": "#047857",
+        "success_bg": "#ecfdf5",
+        "success_text": "#065f46",
+        "danger": "#dc2626",
+        "danger_hover": "#b91c1c",
+        "danger_bg": "#fef2f2",
+        "danger_text": "#991b1b",
+        "badge_remaining_bg": "#ecfdf5",
+        "badge_remaining_text": "#065f46",
+        "badge_picked_bg": "#f4f4f5",
+        "badge_picked_text": "#52525b",
+        "badge_exempt_bg": "#fffbeb",
+        "badge_exempt_text": "#b45309",
+    },
+    "slate_light": {
+        "id": "slate_light",
+        "name": "Açık Tema (Koyu Arduvaz)",
+        "appearance_mode": "Light",
+        "bg_main": "#fafafa",          # Kırık beyaz
+        "bg_sidebar": "#ffffff",       # Saf beyaz
+        "bg_card": "#ffffff",          # Saf beyaz
+        "bg_card_inner": "#f4f4f5",    # Zinc 100
+        "bg_hover": "#e4e4e7",         # Zinc 200
+        "border": "#e4e4e7",           # Zinc 200
+        "text_primary": "#0f172a",     # Slate 900
+        "text_secondary": "#475569",   # Slate 600
+        "text_muted": "#64748b",       # Slate 500
+        "accent": "#0f172a",           # Koyu Arduvaz (Slate 900)
+        "accent_hover": "#1e293b",     # Slate 800
+        "accent_text": "#ffffff",
+        "input_bg": "#ffffff",
+        "input_border": "#e4e4e7",
+        "input_text": "#0f172a",
+        "success": "#059669",
+        "success_hover": "#047857",
+        "success_bg": "#ecfdf5",
+        "success_text": "#065f46",
+        "danger": "#dc2626",
+        "danger_hover": "#b91c1c",
+        "danger_bg": "#fef2f2",
+        "danger_text": "#991b1b",
+        "badge_remaining_bg": "#ecfdf5",
+        "badge_remaining_text": "#065f46",
+        "badge_picked_bg": "#f4f4f5",
+        "badge_picked_text": "#475569",
+        "badge_exempt_bg": "#fffbeb",
+        "badge_exempt_text": "#b45309",
+    },
     "dark": {
         "id": "dark",
-        "name": "Koyu Tema (Karbon)",
+        "name": "Koyu Tema (Karbon & Zümrüt)",
         "appearance_mode": "Dark",
         "bg_main": "#09090b",          # Zinc 950
         "bg_sidebar": "#121214",       # Carbon 900
@@ -17,18 +85,18 @@ THEMES = {
         "text_primary": "#fafafa",     # Zinc 50
         "text_secondary": "#a1a1aa",   # Zinc 400
         "text_muted": "#71717a",       # Zinc 500
-        "accent": "#10b981",           # Sharp Emerald 500
-        "accent_hover": "#059669",     # Emerald 600
-        "accent_text": "#09090b",
+        "accent": "#059669",           # Emerald 600
+        "accent_hover": "#047857",     # Emerald 700
+        "accent_text": "#ffffff",
         "input_bg": "#121214",
         "input_border": "#27272a",
         "input_text": "#fafafa",
-        "success": "#10b981",          # Emerald 500
-        "success_hover": "#059669",
+        "success": "#059669",          # Emerald 600
+        "success_hover": "#047857",
         "success_bg": "#052e16",
         "success_text": "#6ee7b7",
-        "danger": "#ef4444",           # Red 500
-        "danger_hover": "#dc2626",
+        "danger": "#dc2626",           # Red 600
+        "danger_hover": "#b91c1c",
         "danger_bg": "#450a0a",
         "danger_text": "#fca5a5",
         "badge_remaining_bg": "#052e16",
@@ -37,40 +105,6 @@ THEMES = {
         "badge_picked_text": "#a1a1aa",
         "badge_exempt_bg": "#451a03",
         "badge_exempt_text": "#fcd34d",
-    },
-    "light": {
-        "id": "light",
-        "name": "Açık Tema (Kurumsal Beyaz)",
-        "appearance_mode": "Light",
-        "bg_main": "#f8fafc",          # Slate 50
-        "bg_sidebar": "#ffffff",       # Beyaz
-        "bg_card": "#ffffff",          # Beyaz kartlar
-        "bg_card_inner": "#f1f5f9",    # Slate 100
-        "bg_hover": "#e2e8f0",         # Slate 200
-        "border": "#cbd5e1",           # Slate 300
-        "text_primary": "#0f172a",     # Slate 900 (Yüksek kontrastlı siyah)
-        "text_secondary": "#475569",   # Slate 600
-        "text_muted": "#64748b",       # Slate 500
-        "accent": "#0284c7",           # Sky 600
-        "accent_hover": "#0369a1",     # Sky 700
-        "accent_text": "#ffffff",
-        "input_bg": "#ffffff",
-        "input_border": "#cbd5e1",
-        "input_text": "#0f172a",
-        "success": "#16a34a",
-        "success_hover": "#15803d",
-        "success_bg": "#dcfce7",
-        "success_text": "#15803d",
-        "danger": "#dc2626",
-        "danger_hover": "#b91c1c",
-        "danger_bg": "#fee2e2",
-        "danger_text": "#b91c1c",
-        "badge_remaining_bg": "#dcfce7",
-        "badge_remaining_text": "#15803d",
-        "badge_picked_bg": "#e2e8f0",
-        "badge_picked_text": "#475569",
-        "badge_exempt_bg": "#fef3c7",
-        "badge_exempt_text": "#b45309",
     },
     "chalkboard": {
         "id": "chalkboard",
@@ -254,9 +288,9 @@ class ThemeManager:
     def __init__(self, data_manager):
         self.dm = data_manager
         self.callbacks = []
-        self._current_theme_id = self.dm.get_setting("theme", "dark")
+        self._current_theme_id = self.dm.get_setting("theme", "light")
         if self._current_theme_id not in THEMES:
-            self._current_theme_id = "dark"
+            self._current_theme_id = "light"
         self._custom_bg = self.dm.get_setting("custom_bg", "")
         self._custom_accent = self.dm.get_setting("custom_accent", "")
 

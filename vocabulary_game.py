@@ -1,26 +1,191 @@
+# -*- coding: utf-8 -*-
 import random
+import tkinter as tk
 from tkinter import messagebox
 import customtkinter as ctk
-from datetime import datetime
 
-from vocabulary_data import B1_VOCABULARY
+from vocabulary_data import (
+    get_units_for_grade,
+    get_questions_for_selection,
+)
 from ui_kit import (
-    ThemedMixin, font, paste_into_widget,
+    ThemedMixin, font, mono_font, paste_into_widget,
     BTN_ACCENT, BTN_SUCCESS, BTN_DANGER, BTN_DANGER_SOFT, BTN_CARD, BTN_INNER,
-    CARD, CARD_INNER, ENTRY, TEXTBOX, resolve,
+    CARD, CARD_INNER, ENTRY, OPTION_MENU_INNER, resolve,
     TEXT_PRIMARY, TEXT_SECONDARY, TEXT_ACCENT,
 )
 
-OPTION_LABELS = ("A)", "B)", "C)", "D)")
-PLACEHOLDER_STUDENTS = ("Öğrenci Seçiniz", "Öğrenci Kaydı Yok", "Tüm Sınıf Yarıştı (Sıfırla)")
+OPTION_KEYS = ("A", "B", "C", "D")
+
+# 24 Adet İsimsiz, Sıcak ve Kaliteli Vektörel Profil Fotoğrafı
+AVATAR_PROFILES = [
+    {"id": "p01", "bg": "#885490", "shadow": "#6a3e71", "skin": "#f5d6c6", "hair": "#ffffff", "shirt": "#8c8275", "collar": "#e2ddd5", "style": "elder_glasses"},
+    {"id": "p02", "bg": "#878a35", "shadow": "#686b24", "skin": "#f3d1be", "hair": "#4a2e1b", "shirt": "#ffffff", "collar": "#e2e8f0", "style": "short_parted"},
+    {"id": "p03", "bg": "#277996", "shadow": "#1b586e", "skin": "#e8be9e", "hair": "#7c4dff", "shirt": "#1e293b", "collar": "#38bdf8", "style": "headset_m"},
+    {"id": "p04", "bg": "#df6861", "shadow": "#b54d47", "skin": "#f6d7c3", "hair": "#3b2314", "shirt": "#1e3a8a", "collar": "#ffffff", "style": "wavy_m"},
+    {"id": "p05", "bg": "#f17d76", "shadow": "#c65d57", "skin": "#f8dccb", "hair": "#3e2723", "shirt": "#0f172a", "collar": "#f43f5e", "style": "long_wavy_f"},
+    {"id": "p06", "bg": "#8f7561", "shadow": "#6f5948", "skin": "#f2cbb2", "hair": "#1b1b1b", "shirt": "#b91c1c", "collar": "#fca5a5", "style": "beret_f"},
+    {"id": "p07", "bg": "#b66d2d", "shadow": "#8f521d", "skin": "#f0c8a8", "hair": "#18181b", "shirt": "#27272a", "collar": "#f59e0b", "style": "spiky_m"},
+    {"id": "p08", "bg": "#5b8c6b", "shadow": "#426b50", "skin": "#eac09e", "hair": "#5c3a1e", "shirt": "#334155", "collar": "#cbd5e1", "style": "glasses_m"},
+    {"id": "p09", "bg": "#3b82a6", "shadow": "#29607d", "skin": "#f7d8c6", "hair": "#8b1e1e", "shirt": "#1e3a5f", "collar": "#93c5fd", "style": "bob_f"},
+    {"id": "p10", "bg": "#d95f59", "shadow": "#ad4540", "skin": "#f3cfb8", "hair": "#1f1f1f", "shirt": "#1e293b", "collar": "#ffffff", "style": "suit_tie_m"},
+    {"id": "p11", "bg": "#388fb0", "shadow": "#276c87", "skin": "#f2c6a6", "hair": "#6b4423", "shirt": "#1d4ed8", "collar": "#fef08a", "style": "cap_braids_f"},
+    {"id": "p12", "bg": "#6d6875", "shadow": "#524e59", "skin": "#f7dac6", "hair": "#eab308", "shirt": "#0284c7", "collar": "#bae6fd", "style": "curly_f"},
+    {"id": "p13", "bg": "#7b8a35", "shadow": "#5d6924", "skin": "#e8be9e", "hair": "#222222", "shirt": "#172554", "collar": "#facc15", "style": "uniform_m"},
+    {"id": "p14", "bg": "#7b5e7b", "shadow": "#5d445d", "skin": "#f5d7c6", "hair": "#e2e8f0", "shirt": "#7f1d1d", "collar": "#fecaca", "style": "bun_glasses_f"},
+    {"id": "p15", "bg": "#d96552", "shadow": "#ad4b3b", "skin": "#b07d5b", "hair": "#141414", "shirt": "#0d9488", "collar": "#99f6e4", "style": "long_dark_f"},
+    {"id": "p16", "bg": "#6c4f87", "shadow": "#503866", "skin": "#f5d5c3", "hair": "#18181b", "shirt": "#1e1b4b", "collar": "#c7d2fe", "style": "teen_glasses_m"},
+    {"id": "p17", "bg": "#0f766e", "shadow": "#115e59", "skin": "#f3d2c1", "hair": "#78350f", "shirt": "#1e293b", "collar": "#5eead4", "style": "ponytail_f"},
+    {"id": "p18", "bg": "#b45309", "shadow": "#92400e", "skin": "#e6b89c", "hair": "#27272a", "shirt": "#1c1917", "collar": "#fde68a", "style": "beard_m"},
+    {"id": "p19", "bg": "#1d4ed8", "shadow": "#1e40af", "skin": "#f7d7c4", "hair": "#b45309", "shirt": "#0f172a", "collar": "#93c5fd", "style": "glasses_bob_f"},
+    {"id": "p20", "bg": "#be185d", "shadow": "#9d174d", "skin": "#f5d0b8", "hair": "#1f2937", "shirt": "#31102f", "collar": "#fbcfe8", "style": "hijab_f"},
+    {"id": "p21", "bg": "#047857", "shadow": "#065f46", "skin": "#ecc5a8", "hair": "#451a03", "shirt": "#0f172a", "collar": "#a7f3d0", "style": "hoodie_m"},
+    {"id": "p22", "bg": "#4338ca", "shadow": "#3730a3", "skin": "#f6d8c5", "hair": "#d97706", "shirt": "#1e1b4b", "collar": "#e0e7ff", "style": "twin_buns_f"},
+    {"id": "p23", "bg": "#a21caf", "shadow": "#86198f", "skin": "#e2b496", "hair": "#111827", "shirt": "#1f2937", "collar": "#f5d0fe", "style": "afro_m"},
+    {"id": "p24", "bg": "#0369a1", "shadow": "#075985", "skin": "#f5d4c0", "hair": "#334155", "shirt": "#0f172a", "collar": "#bae6fd", "style": "beanie_m"},
+]
+
+
+def draw_profile_avatar(
+    canvas: tk.Canvas,
+    cx: float,
+    cy: float,
+    r: float,
+    profile: dict,
+    is_selected: bool = False,
+    accent_color: str = "#059669",
+):
+    """Düz uzun gölgeli, detaylı yüz hatlarına sahip dairesel öğrenci profili çizer."""
+    bg = profile.get("bg", "#885490")
+    shadow = profile.get("shadow", "#6a3e71")
+    skin = profile.get("skin", "#f5d6c6")
+    hair = profile.get("hair", "#222222")
+    shirt = profile.get("shirt", "#1e293b")
+    collar = profile.get("collar", "#ffffff")
+    style = profile.get("style", "short_parted")
+
+    if is_selected:
+        canvas.create_oval(
+            cx - r - 3.5, cy - r - 3.5, cx + r + 3.5, cy + r + 3.5,
+            fill="", outline=accent_color, width=3,
+        )
+
+    canvas.create_oval(cx - r, cy - r, cx + r, cy + r, fill=bg, outline="#18181b", width=max(1, int(r * 0.04)))
+    canvas.create_arc(cx - r, cy - r, cx + r, cy + r, start=-78, extent=88, fill=shadow, outline="")
+
+    hr = r * 0.34
+    hy = cy - r * 0.14
+
+    if style in ("long_wavy_f", "beret_f", "bob_f", "long_dark_f", "glasses_bob_f", "ponytail_f", "hijab_f"):
+        if style == "ponytail_f":
+            canvas.create_oval(cx + hr * 0.65, hy - hr * 0.3, cx + hr * 1.45, hy + hr * 0.85, fill=hair, outline="")
+        elif style == "hijab_f":
+            canvas.create_oval(cx - hr * 1.22, hy - hr * 1.15, cx + hr * 1.22, cy + r * 0.48, fill=shirt, outline="")
+        else:
+            canvas.create_oval(cx - hr * 1.18, hy - hr * 1.05, cx + hr * 1.18, cy + r * 0.32, fill=hair, outline="")
+    elif style == "curly_f":
+        for dx, dy in [(-0.30, -0.22), (0.30, -0.22), (-0.36, -0.02), (0.36, -0.02), (-0.28, 0.18), (0.28, 0.18)]:
+            canvas.create_oval(
+                cx + r * dx - r * 0.17, cy + r * dy - r * 0.17,
+                cx + r * dx + r * 0.17, cy + r * dy + r * 0.17,
+                fill=hair, outline="",
+            )
+    elif style == "twin_buns_f":
+        canvas.create_oval(cx - hr * 1.25, hy - hr * 1.35, cx - hr * 0.45, hy - hr * 0.55, fill=hair, outline="")
+        canvas.create_oval(cx + hr * 0.45, hy - hr * 1.35, cx + hr * 1.25, hy - hr * 0.55, fill=hair, outline="")
+    elif style == "afro_m":
+        canvas.create_oval(cx - hr * 1.32, hy - hr * 1.35, cx + hr * 1.32, hy + hr * 0.65, fill=hair, outline="")
+
+    sw = r * 0.58
+    sh_top = cy + r * 0.28
+    sh_bot = cy + r * 0.96
+    canvas.create_oval(cx - sw, sh_top, cx + sw, sh_bot + r * 0.28, fill=shirt, outline="")
+
+    canvas.create_polygon(
+        cx - r * 0.18, sh_top,
+        cx, cy + r * 0.58,
+        cx + r * 0.18, sh_top,
+        fill=collar, outline="",
+    )
+    if style in ("suit_tie_m", "headset_m", "uniform_m"):
+        canvas.create_polygon(
+            cx - r * 0.04, sh_top + r * 0.08,
+            cx + r * 0.04, sh_top + r * 0.08,
+            cx, cy + r * 0.86,
+            fill="#dc2626" if style == "suit_tie_m" else accent_color, outline="",
+        )
+
+    nw = r * 0.13
+    canvas.create_rectangle(cx - nw, cy + r * 0.08, cx + nw, cy + r * 0.36, fill=skin, outline="")
+
+    er = r * 0.07
+    canvas.create_oval(cx - hr - er * 0.7, hy - er, cx - hr + er * 0.7, hy + er * 1.2, fill=skin, outline="")
+    canvas.create_oval(cx + hr - er * 0.7, hy - er, cx + hr + er * 0.7, hy + er * 1.2, fill=skin, outline="")
+
+    canvas.create_oval(cx - hr, hy - hr, cx + hr, hy + hr * 1.05, fill=skin, outline="")
+
+    eye_r = max(1.5, r * 0.038)
+    ex_off = r * 0.12
+    ey_pos = hy - r * 0.01
+    canvas.create_oval(cx - ex_off - eye_r, ey_pos - eye_r, cx - ex_off + eye_r, ey_pos + eye_r, fill="#1e293b", outline="")
+    canvas.create_oval(cx + ex_off - eye_r, ey_pos - eye_r, cx + ex_off + eye_r, ey_pos + eye_r, fill="#1e293b", outline="")
+    canvas.create_arc(
+        cx - r * 0.10, hy + r * 0.08, cx + r * 0.10, hy + r * 0.21,
+        start=200, extent=140, style="arc", outline="#9a6b53", width=max(1, int(r * 0.035)),
+    )
+
+    if style == "elder_glasses":
+        canvas.create_arc(cx - hr * 1.04, hy - hr * 0.95, cx + hr * 1.04, hy + hr * 0.85, start=0, extent=180, fill=hair, outline="")
+        canvas.create_oval(cx - hr * 0.76, hy - hr * 0.96, cx + hr * 0.76, hy + hr * 0.45, fill=skin, outline="")
+        canvas.create_arc(cx - r * 0.17, hy + r * 0.06, cx + r * 0.17, hy + r * 0.24, start=0, extent=180, fill="#ffffff", outline="")
+    elif style == "beret_f":
+        canvas.create_arc(cx - hr * 1.05, hy - hr * 1.05, cx + hr * 1.05, hy + hr * 0.25, start=0, extent=180, fill=hair, outline="")
+        canvas.create_oval(cx - r * 0.34, hy - hr * 1.32, cx + r * 0.38, hy - hr * 0.62, fill="#dc2626", outline="")
+    elif style == "spiky_m":
+        for angle_dx in (-0.28, -0.14, 0.0, 0.14, 0.28):
+            canvas.create_polygon(
+                cx + r * (angle_dx - 0.10), hy - hr * 0.55,
+                cx + r * (angle_dx + 0.10), hy - hr * 0.55,
+                cx + r * angle_dx * 1.35, hy - hr * 1.65,
+                fill=hair, outline="",
+            )
+        canvas.create_arc(cx - hr, hy - hr * 1.02, cx + hr, hy + hr * 0.25, start=0, extent=180, fill=hair, outline="")
+    elif style == "cap_braids_f":
+        canvas.create_arc(cx - hr * 1.05, hy - hr * 1.15, cx, hy + hr * 0.2, start=90, extent=90, fill="#ef4444", outline="")
+        canvas.create_arc(cx, hy - hr * 1.15, cx + hr * 1.05, hy + hr * 0.2, start=0, extent=90, fill="#2563eb", outline="")
+    elif style == "uniform_m":
+        canvas.create_rectangle(cx - r * 0.31, hy - hr * 1.12, cx + r * 0.31, hy - hr * 0.65, fill="#1e3a8a", outline="")
+        canvas.create_oval(cx - r * 0.35, hy - hr * 1.48, cx + r * 0.35, hy - hr * 0.82, fill="#1d4ed8", outline="")
+        canvas.create_oval(cx - r * 0.05, hy - hr * 1.20, cx + r * 0.05, hy - hr * 1.00, fill="#facc15", outline="")
+    elif style == "bun_glasses_f":
+        canvas.create_oval(cx - r * 0.17, hy - hr * 1.55, cx + r * 0.17, hy - hr * 0.96, fill=hair, outline="")
+        canvas.create_arc(cx - hr, hy - hr * 1.05, cx + hr, hy + hr * 0.32, start=0, extent=180, fill=hair, outline="")
+    elif style == "beard_m":
+        canvas.create_arc(cx - hr, hy - hr * 1.06, cx + hr, hy + hr * 0.32, start=0, extent=180, fill=hair, outline="")
+        canvas.create_arc(cx - hr * 0.92, hy - hr * 0.25, cx + hr * 0.92, hy + hr * 1.08, start=195, extent=150, fill=hair, outline="")
+    elif style == "beanie_m":
+        canvas.create_arc(cx - hr * 1.08, hy - hr * 1.22, cx + hr * 1.08, hy + hr * 0.15, start=0, extent=180, fill="#0284c7", outline="")
+        canvas.create_rectangle(cx - hr * 1.08, hy - hr * 0.65, cx + hr * 1.08, hy - hr * 0.40, fill="#0369a1", outline="")
+    elif style == "hijab_f":
+        canvas.create_arc(cx - hr * 1.08, hy - hr * 1.08, cx + hr * 1.08, hy + hr * 0.35, start=0, extent=180, fill=shirt, outline="")
+    else:
+        canvas.create_arc(cx - hr * 1.05, hy - hr * 1.08, cx + hr * 1.05, hy + hr * 0.34, start=0, extent=180, fill=hair, outline="")
+
+    if style in ("elder_glasses", "glasses_m", "bun_glasses_f", "teen_glasses_m", "glasses_bob_f"):
+        gr = r * 0.105
+        canvas.create_oval(cx - ex_off - gr, ey_pos - gr, cx - ex_off + gr, ey_pos + gr, outline="#1e293b", width=max(1, int(r * 0.04)))
+        canvas.create_oval(cx + ex_off - gr, ey_pos - gr, cx + ex_off + gr, ey_pos + gr, outline="#1e293b", width=max(1, int(r * 0.04)))
+        canvas.create_line(cx - ex_off + gr, ey_pos, cx + ex_off - gr, ey_pos, fill="#1e293b", width=max(1, int(r * 0.03)))
+
+    if style == "headset_m":
+        canvas.create_oval(cx - hr * 1.16, hy - r * 0.10, cx - hr * 0.86, hy + r * 0.14, fill="#0f172a", outline="")
+        canvas.create_oval(cx + hr * 0.86, hy - r * 0.10, cx + hr * 1.16, hy + r * 0.14, fill="#0f172a", outline="")
+        canvas.create_line(cx - hr * 0.95, hy + r * 0.08, cx - r * 0.04, hy + r * 0.20, fill="#0f172a", width=max(1, int(r * 0.03)))
 
 
 class VocabularyGameFrame(ThemedMixin, ctk.CTkFrame):
     """
-    Novaboard - İngilizce B1 Süreli Kelime Yarışması & Turnuva Modülü.
-    Adil Kura Döngüsü: Bir kez yarışan öğrenci tüm sınıf kalkana veya liste sıfırlanana
-    kadar tekrar çıkmaz. Eksi (-) puan destekli, 30/45/60 sn süreli, her cevapta
-    anında otomatik soru geçişli ve sağ panel canlı liderlik tablosuna sahip yarışma aracı.
+    Novaboard - 2'den 12. Sınıfa Kadar Tüm MEB Ünitelerini İçeren Modern Kelime & Kalıp Yarışması.
     """
 
     def __init__(self, master, data_manager, sound_player, theme_manager):
@@ -29,278 +194,102 @@ class VocabularyGameFrame(ThemedMixin, ctk.CTkFrame):
         self.sound = sound_player
         self.tm = theme_manager
 
-        self.selected_duration = 45
-        self.time_left = 45
+        self.selected_grade = "11"
+        self.selected_unit = "FUTURE JOBS"
+        self.is_timed = True
+        self.selected_mode = "KELİME"
+        self.selected_duration = 30
+
+        self.active_student = ""
+        self.selected_avatar = AVATAR_PROFILES[0]
+        self.student_avatars = {}
+
+        self.current_stage = "setup"  # "setup" | "avatar" | "playing" | "result"
         self.is_running = False
+        self.is_paused = False
         self.answering_locked = False
         self._timer_id = None
         self._after_next_q = None
 
-        self.active_student = ""
-        self.contestant_queue = []
-        self.queue_index = 0
-
-        self.correct_count = 0
-        self.wrong_count = 0
-        self.streak = 0
-        self.round_score = 0
-        self.leaderboard_records = []
-
         self.deck = []
+        self.total_questions = 100
+        self.question_index = 0
         self.current_q = None
         self.shuffled_options = []
         self.current_correct = ""
 
-        self._setup_ui()
+        self.time_left = 30
+        self.correct_count = 0
+        self.wrong_count = 0
+        self.round_score = 0
+        self.leaderboard_records = []
+
+        self._setup_layout()
         self.refresh_class_and_students()
-        self._prepare_idle_screen()
         self.tm.register_callback(self.apply_theme)
 
     # =========================================================================
-    # ARAYÜZ KURULUMU
+    # ANA YERLEŞİM: SOL SAHNE + SAĞ LİDERLİK TABLOSU
     # =========================================================================
-    def _setup_ui(self):
-        self.left_col = ctk.CTkFrame(self, fg_color="transparent")
-        self.left_col.pack(side="left", fill="both", expand=True, padx=(0, 6), pady=0)
+    def _setup_layout(self):
+        self.stage_col = ctk.CTkFrame(self, fg_color="transparent")
+        self.stage_col.pack(side="left", fill="both", expand=True, padx=(0, 8), pady=0)
 
         self.right_col = self.styled(
-            ctk.CTkFrame(self, width=290, corner_radius=12, border_width=1), CARD
+            ctk.CTkFrame(self, width=260, corner_radius=14, border_width=1), CARD
         )
-        self.right_col.pack(side="right", fill="y", padx=(6, 0), pady=0)
+        self.right_col.pack(side="right", fill="y", padx=(4, 0), pady=0)
         self.right_col.pack_propagate(False)
 
-        self._setup_top_controls()
-        self._setup_status_bar()
-        self._setup_question_area()
         self._setup_right_leaderboard()
-
-    def _setup_top_controls(self):
-        self.top_ctrl_card = self.styled(
-            ctk.CTkFrame(self.left_col, corner_radius=10, border_width=1), CARD
-        )
-        self.top_ctrl_card.pack(fill="x", padx=2, pady=(0, 6))
-
-        # Satır 1: Yarışmacı seçimi ve kura havuzu
-        row1 = ctk.CTkFrame(self.top_ctrl_card, fg_color="transparent")
-        row1.pack(fill="x", padx=10, pady=(8, 4))
-
-        self.styled(ctk.CTkLabel(row1, text="Yarışmacı:", font=font(12, bold=True)), TEXT_PRIMARY).pack(
-            side="left", padx=(0, 6)
-        )
-
-        self.student_menu = self.styled(
-            ctk.CTkOptionMenu(
-                row1,
-                values=["Öğrenci Seçiniz"],
-                width=150,
-                height=32,
-                font=font(11, bold=True),
-                command=self._on_student_dropdown_changed,
-            ),
-            fg_color="bg_card_inner", button_color="accent", button_hover_color="accent_hover", text_color="text_primary",
-        )
-        self.student_menu.pack(side="left", padx=(0, 6))
-
-        self.btn_kura = self.styled(
-            ctk.CTkButton(row1, text="Kura Çek", width=90, height=32, font=font(11, bold=True), border_width=1,
-                          command=self._pick_single_kura),
-            BTN_INNER,
-        )
-        self.btn_kura.pack(side="left", padx=(0, 6))
-
-        self.btn_queue_modal = self.styled(
-            ctk.CTkButton(row1, text="Çoklu Seçim", width=88, height=32, font=font(11, bold=True), border_width=1,
-                          command=self._open_multi_select_modal),
-            BTN_INNER,
-        )
-        self.btn_queue_modal.pack(side="left", padx=(0, 10))
-
-        self.btn_reset_cycle = self.styled(
-            ctk.CTkButton(row1, text="Listeyi Sıfırla", width=98, height=28, font=font(10, bold=True), border_width=1,
-                          command=lambda: self._reset_competition_cycle(prompt=True)),
-            BTN_INNER,
-        )
-        self.btn_reset_cycle.pack(side="right")
-
-        self.cycle_badge_lbl = self.styled(
-            ctk.CTkLabel(row1, text="Kalan: 0 / 0", font=font(11, bold=True)), TEXT_ACCENT
-        )
-        self.cycle_badge_lbl.pack(side="right", padx=(0, 8))
-
-        # Satır 2: Süre ve Başlat/Bitir
-        row2 = ctk.CTkFrame(self.top_ctrl_card, fg_color="transparent")
-        row2.pack(fill="x", padx=10, pady=(4, 8))
-
-        self.styled(ctk.CTkLabel(row2, text="Süre:", font=font(12, bold=True)), TEXT_PRIMARY).pack(
-            side="left", padx=(0, 8)
-        )
-
-        self.duration_seg = self.styled(
-            ctk.CTkSegmentedButton(
-                row2,
-                values=["30 sn", "45 sn", "60 sn"],
-                width=180,
-                height=32,
-                font=font(11, bold=True),
-                command=self._on_duration_selected,
-            ),
-            fg_color="bg_card_inner", selected_color="accent", selected_hover_color="accent_hover",
-            unselected_color="bg_card_inner", unselected_hover_color="bg_hover", text_color="text_primary",
-        )
-        self.duration_seg.set("45 sn")
-        self.duration_seg.pack(side="left", padx=(0, 10))
-
-        self.btn_custom_words = self.styled(
-            ctk.CTkButton(
-                row2,
-                text=self._get_custom_words_btn_text(),
-                width=148,
-                height=32,
-                font=font(11, bold=True),
-                border_width=1,
-                command=self._open_custom_words_modal,
-            ),
-            BTN_INNER,
-        )
-        self.btn_custom_words.pack(side="left", padx=(0, 8))
-
-        self.start_btn = self.styled(
-            ctk.CTkButton(row2, text="Yarışmayı Başlat", width=140, height=34, font=font(12, bold=True),
-                          command=self._toggle_game_round),
-            BTN_SUCCESS,
-        )
-        self.start_btn.pack(side="right")
-
-    def _setup_status_bar(self):
-        self.status_bar_card = self.styled(
-            ctk.CTkFrame(self.left_col, corner_radius=10, border_width=1, height=58), CARD
-        )
-        self.status_bar_card.pack(fill="x", padx=2, pady=(0, 6))
-        self.status_bar_card.pack_propagate(False)
-
-        stat_inner = ctk.CTkFrame(self.status_bar_card, fg_color="transparent")
-        stat_inner.pack(fill="x", padx=14, pady=6)
-
-        self.active_contestant_lbl = self.styled(
-            ctk.CTkLabel(stat_inner, text="Yarışmacı: Belirlenmedi", font=font(13, bold=True)), TEXT_PRIMARY
-        )
-        self.active_contestant_lbl.pack(side="left")
-
-        self.timer_display_lbl = ctk.CTkLabel(
-            stat_inner, text="00:45", font=font(24, bold=True, family="Consolas"),
-            text_color=self.tm.get_theme()["accent"],
-        )
-        self.timer_display_lbl.pack(side="left", expand=True)
-
-        self.live_score_lbl = self.styled(
-            ctk.CTkLabel(stat_inner, text="Doğru: 0   Yanlış: 0   Puan: 0", font=font(12, bold=True)), TEXT_PRIMARY
-        )
-        self.live_score_lbl.pack(side="right")
-
-        self.time_progress = ctk.CTkProgressBar(
-            self.status_bar_card, height=5, progress_color=self.tm.get_theme()["accent"]
-        )
-        self.time_progress.pack(fill="x", padx=6, side="bottom", pady=(0, 4))
-        self.time_progress.set(1.0)
-
-    def _setup_question_area(self):
-        t = self.tm.get_theme()
-        self.question_card = self.styled(
-            ctk.CTkFrame(self.left_col, corner_radius=12, border_width=1), CARD
-        )
-        self.question_card.pack(fill="both", expand=True, padx=2, pady=(0, 6))
-
-        self.curriculum_badge = self.styled(
-            ctk.CTkLabel(self.question_card, text="KELİME YARIŞMASI", font=font(11, bold=True)), TEXT_ACCENT
-        )
-        self.curriculum_badge.pack(pady=(16, 4))
-
-        self.word_label = self.styled(
-            ctk.CTkLabel(self.question_card, text="Kelime Yarışması", font=font(36, bold=True)), TEXT_PRIMARY
-        )
-        self.word_label.pack(pady=(6, 2))
-
-        self.type_label = self.styled(
-            ctk.CTkLabel(self.question_card, text="Yarışmayı başlatmak için öğrenci seçiniz.", font=font(12)),
-            TEXT_SECONDARY,
-        )
-        self.type_label.pack(pady=(0, 4))
-
-        self.feedback_label = ctk.CTkLabel(self.question_card, text="", font=font(13, bold=True))
-        self.feedback_label.pack(pady=(0, 10))
-
-        self.options_container = ctk.CTkFrame(self.left_col, fg_color="transparent")
-        self.options_container.pack(fill="both", expand=False, padx=2, pady=(0, 4))
-        self.options_container.grid_columnconfigure((0, 1), weight=1)
-        self.options_container.grid_rowconfigure((0, 1), weight=1)
-
-        self.option_buttons = []
-        for idx in range(4):
-            btn = ctk.CTkButton(
-                self.options_container,
-                text=f"{OPTION_LABELS[idx]}  Seçenek",
-                height=54,
-                corner_radius=10,
-                font=font(14, bold=True),
-                border_width=1,
-                command=lambda i=idx: self._on_option_clicked(i),
-                **resolve(BTN_CARD, t),
-            )
-            btn.grid(row=idx // 2, column=idx % 2, padx=5, pady=5, sticky="nsew")
-            self.option_buttons.append(btn)
+        self._show_setup_stage()
 
     def _setup_right_leaderboard(self):
+        t = self.tm.get_theme()
         header_frame = ctk.CTkFrame(self.right_col, fg_color="transparent", height=42)
-        header_frame.pack(fill="x", padx=10, pady=(10, 4))
+        header_frame.pack(fill="x", padx=12, pady=(12, 4))
 
-        self.styled(ctk.CTkLabel(header_frame, text="Puan Tablosu", font=font(14, bold=True)), TEXT_PRIMARY).pack(
-            side="left"
-        )
+        self.styled(
+            ctk.CTkLabel(header_frame, text="Liderlik Tablosu", font=font(14, bold=True)), TEXT_PRIMARY
+        ).pack(side="left")
 
         self.btn_reset_lb = self.styled(
-            ctk.CTkButton(header_frame, text="Temizle", width=68, height=26, font=font(10, bold=True), border_width=1,
-                          command=self._reset_leaderboard),
+            ctk.CTkButton(
+                header_frame,
+                text="Sıfırla",
+                width=58,
+                height=26,
+                corner_radius=6,
+                font=font(10, bold=True),
+                border_width=1,
+                command=self._reset_leaderboard_and_cycle,
+            ),
             BTN_INNER,
         )
         self.btn_reset_lb.pack(side="right")
 
-        self.lb_subtitle = self.styled(
-            ctk.CTkLabel(self.right_col, text="Sınıf: - • 0 Yarışmacı", font=font(11)), TEXT_SECONDARY
+        self.lb_pill_box = ctk.CTkFrame(
+            self.right_col, fg_color=t["bg_card_inner"], corner_radius=8, border_width=1, border_color=t["border"]
         )
-        self.lb_subtitle.pack(fill="x", padx=12, pady=(0, 6))
+        self.lb_pill_box.pack(fill="x", padx=12, pady=(0, 8))
+
+        self.lb_subtitle = ctk.CTkLabel(
+            self.lb_pill_box,
+            text="Sınıf: - • Kalan: 0/0",
+            font=mono_font(10, bold=True),
+            text_color=t["text_secondary"],
+        )
+        self.lb_subtitle.pack(padx=10, pady=5)
 
         self.lb_scroll = self.styled(
-            ctk.CTkScrollableFrame(self.right_col, corner_radius=8), fg_color="bg_card"
+            ctk.CTkScrollableFrame(self.right_col, corner_radius=10), fg_color="bg_card"
         )
-        self.lb_scroll.pack(fill="both", expand=True, padx=6, pady=(0, 6))
-
-        self.queue_box = self.styled(
-            ctk.CTkFrame(self.right_col, corner_radius=8, border_width=1, height=90), CARD_INNER
-        )
-        self.queue_box.pack(fill="x", padx=8, pady=(0, 8))
-        self.queue_box.pack_propagate(False)
-
-        q_head = ctk.CTkFrame(self.queue_box, fg_color="transparent")
-        q_head.pack(fill="x", padx=8, pady=(6, 2))
-
-        self.styled(ctk.CTkLabel(q_head, text="Sıradaki Yarışmacılar", font=font(11, bold=True)), TEXT_PRIMARY).pack(
-            side="left"
-        )
-        self.queue_count_lbl = self.styled(ctk.CTkLabel(q_head, text="(0)", font=font(11, bold=True)), TEXT_ACCENT)
-        self.queue_count_lbl.pack(side="right")
-
-        self.queue_names_lbl = self.styled(
-            ctk.CTkLabel(
-                self.queue_box, text="Sırada bekleyen öğrenci bulunmuyor.", font=font(10), justify="left", anchor="w"
-            ),
-            TEXT_SECONDARY,
-        )
-        self.queue_names_lbl.pack(fill="both", expand=True, padx=8, pady=(0, 4))
+        self.lb_scroll.pack(fill="both", expand=True, padx=6, pady=(0, 10))
 
         self._render_leaderboard()
 
     # =========================================================================
-    # ADİL KURA DÖNGÜSÜ & ÖĞRENCİ YÖNETİMİ
+    # OTOMATİK YENİLENEN RASTGELE ÖĞRENCİ SEÇME SİSTEMİ
     # =========================================================================
     def _get_class_valid_students(self, cname=None):
         return self.dm.get_active_students(cname)
@@ -313,309 +302,1076 @@ class VocabularyGameFrame(ThemedMixin, ctk.CTkFrame):
         competed = set(self._get_competed_students(cname))
         return [s for s in valid if s not in competed]
 
-    def _mark_student_competed(self, student_name, cname=None):
-        self.dm.mark_vocab_competed(student_name, cname)
-        self._update_cycle_status()
-
-    def _reset_competition_cycle(self, cname=None, prompt=True):
-        cname = cname or self.dm.get_active_class()
-        if not cname or cname not in self.dm.data.get("classes", {}):
-            return
-        if prompt and not messagebox.askyesno(
-            "Listeyi Sıfırla", f"'{cname}' sınıfı için yarışma listesi sıfırlansın mı?"
-        ):
-            return
-        self.dm.reset_vocab_competed(cname)
-        self.refresh_class_and_students()
-        self.sound.play_reveal()
-
-    def _update_cycle_status(self):
-        cname = self.dm.get_active_class()
-        total = len(self._get_class_valid_students(cname))
-        rem = len(self._get_remaining_uncompeted_students(cname))
-        self.cycle_badge_lbl.configure(text=f"Kalan: {rem} / {total}")
-
-    def _set_single_contestant(self, student_name):
-        self.active_student = student_name
-        self.student_menu.set(student_name)
-        self.active_contestant_lbl.configure(text=f"Yarışmacı: {student_name}")
-        self.contestant_queue = [student_name]
-        self.queue_index = 0
-        self._update_queue_display()
-
-    def refresh_class_and_students(self):
-        cname = self.dm.get_active_class()
-        valid_students = self._get_class_valid_students(cname)
-        remaining = self._get_remaining_uncompeted_students(cname)
-
-        self._update_cycle_status()
-        self.lb_subtitle.configure(text=f"Sınıf: {cname or 'Yok'} • {len(self.leaderboard_records)} Kayıt")
-
-        if remaining:
-            self.student_menu.configure(values=remaining)
-            if not self.active_student or self.active_student not in remaining:
-                self.active_student = remaining[0]
-                self.student_menu.set(self.active_student)
-                self.active_contestant_lbl.configure(text=f"Yarışmacı: {self.active_student}")
-        elif valid_students:
-            self.student_menu.configure(values=["Tüm Sınıf Yarıştı (Sıfırla)"])
-            self.student_menu.set("Tüm Sınıf Yarıştı (Sıfırla)")
-            self.active_student = ""
-            self.active_contestant_lbl.configure(text="Yarışmacı: Tamamlandı")
-        else:
-            self.student_menu.configure(values=["Öğrenci Kaydı Yok"])
-            self.student_menu.set("Öğrenci Kaydı Yok")
-            self.active_student = ""
-            self.active_contestant_lbl.configure(text="Yarışmacı: -")
-
-        self._update_queue_display()
-
-    def _on_student_dropdown_changed(self, choice):
-        if "Tüm Sınıf Yarıştı" in choice:
-            self._reset_competition_cycle(prompt=True)
-            return
-        if choice and choice not in PLACEHOLDER_STUDENTS:
-            self._set_single_contestant(choice)
-
-    def _pick_single_kura(self):
+    def _pick_random_student_auto_cycle(self):
         cname = self.dm.get_active_class()
         valid = self._get_class_valid_students(cname)
-        remaining = self._get_remaining_uncompeted_students(cname)
-
         if not valid:
-            messagebox.showinfo("Bilgi", "Aktif sınıfta kayıtlı öğrenci bulunamadı.")
-            return
+            messagebox.showinfo(
+                "Sınıf Listesi Boş",
+                "Aktif sınıfta henüz öğrenci yok. Önce 'Sınıf Listesi' sekmesinden öğrenci ekleyin.",
+            )
+            return False
 
+        remaining = self._get_remaining_uncompeted_students(cname)
         if not remaining:
-            if messagebox.askyesno(
-                "Döngü Tamamlandı",
-                f"'{cname}' sınıfındaki tüm öğrenciler ({len(valid)} kişi) yarıştı.\nKura listesi sıfırlansın mı?",
-            ):
-                self._reset_competition_cycle(prompt=False)
-                remaining = self._get_remaining_uncompeted_students(cname)
-            else:
-                return
+            self.dm.reset_vocab_competed(cname)
+            remaining = self._get_class_valid_students(cname)
 
-        self._set_single_contestant(random.choice(remaining))
-        self.sound.play_reveal()
+        pool = [s for s in remaining if s != self.active_student] if len(remaining) > 1 else remaining
+        self.active_student = random.choice(pool)
+        self.selected_avatar = self.student_avatars.get(
+            self.active_student, random.choice(AVATAR_PROFILES)
+        )
+        self._render_leaderboard()
+        return True
 
-    def _open_multi_select_modal(self):
-        cname = self.dm.get_active_class()
-        valid = self._get_class_valid_students(cname)
-        competed_set = set(self._get_competed_students(cname))
-        remaining = self._get_remaining_uncompeted_students(cname)
-
-        if not valid:
-            messagebox.showinfo("Bilgi", "Seçilebilecek kayıtlı öğrenci bulunamadı.")
-            return
-
+    # =========================================================================
+    # EKRAN 1: YENİ OYUN LOBİSİ (İKİ KOLONLU MODERN KURULUM KARTLARI)
+    # =========================================================================
+    def _show_setup_stage(self):
+        self._stop_timers()
+        self.current_stage = "setup"
         t = self.tm.get_theme()
-        modal = ctk.CTkToplevel(self)
-        modal.title(f"Yarışmacı Öğrencileri Belirle ({cname})")
-        modal.geometry("440x540")
-        modal.minsize(400, 460)
-        modal.transient(self.winfo_toplevel())
-        modal.grab_set()
-        try:
-            modal.configure(fg_color=t["bg_main"])
-        except Exception:
-            pass
 
-        title_box = ctk.CTkFrame(modal, fg_color=t["bg_card"], corner_radius=10)
-        title_box.pack(fill="x", padx=12, pady=(12, 6))
+        for ch in self.stage_col.winfo_children():
+            ch.destroy()
+
+        card = self.styled(
+            ctk.CTkFrame(self.stage_col, corner_radius=14, border_width=1), CARD
+        )
+        card.pack(fill="both", expand=True, padx=2, pady=2)
+
+        # 1) ALT BUTON BARI (SABİT)
+        bot_row = ctk.CTkFrame(card, fg_color="transparent")
+        bot_row.pack(side="bottom", fill="x", padx=20, pady=(6, 16))
+
+        ctk.CTkButton(
+            bot_row,
+            text="Seçimi Onayla ve Öğrenci Seç",
+            height=48,
+            corner_radius=12,
+            font=font(15, bold=True),
+            **resolve(BTN_SUCCESS, t),
+            command=self._confirm_setup_and_pick_student,
+        ).pack(fill="x")
+
+        # 2) ÜST BAŞLIK BARI
+        top_row = ctk.CTkFrame(card, fg_color="transparent")
+        top_row.pack(side="top", fill="x", padx=20, pady=(16, 8))
+
+        cname = self.dm.get_active_class() or "Sınıf Yok"
+        rem_cnt = len(self._get_remaining_uncompeted_students())
+        tot_cnt = len(self._get_class_valid_students())
+
+        title_col = ctk.CTkFrame(top_row, fg_color="transparent")
+        title_col.pack(side="left")
+
         ctk.CTkLabel(
-            title_box,
-            text=f"👥 {cname} - Turnuva Listesi (Kalan: {len(remaining)}/{len(valid)})",
-            font=font(13, bold=True),
+            title_col,
+            text="Kelime Yarışması",
+            font=font(20, bold=True),
             text_color=t["text_primary"],
-        ).pack(padx=12, pady=10)
+            anchor="w",
+        ).pack(anchor="w")
 
-        quick_bar = ctk.CTkFrame(modal, fg_color="transparent")
-        quick_bar.pack(fill="x", padx=12, pady=(0, 6))
-        check_vars = {}
-
-        def select_remaining():
-            for st, var in check_vars.items():
-                var.set(st not in competed_set)
-
-        def select_all():
-            for v in check_vars.values():
-                v.set(True)
-
-        def select_random_remaining(n):
-            for v in check_vars.values():
-                v.set(False)
-            pool = remaining or valid
-            for name in random.sample(pool, min(n, len(pool))):
-                check_vars[name].set(True)
+        ctk.CTkLabel(
+            title_col,
+            text=f"{cname}  •  Sırada {rem_cnt}/{tot_cnt} öğrenci",
+            font=font(11, bold=True),
+            text_color=t["accent"],
+            anchor="w",
+        ).pack(anchor="w")
 
         ctk.CTkButton(
-            quick_bar, text=f"Kalanları Seç ({len(remaining)})", height=28, width=110,
-            font=ctk.CTkFont(size=10, weight="bold"), fg_color=t["accent"], hover_color=t["accent_hover"],
-            text_color="#ffffff", command=select_remaining,
-        ).pack(side="left", padx=2)
-        for lbl, w, cmd in [
-            ("Tümünü Seç", 75, select_all),
-            ("🎲 Kalan 3", 70, lambda: select_random_remaining(3)),
-            ("🎲 Kalan 5", 70, lambda: select_random_remaining(5)),
-        ]:
-            ctk.CTkButton(
-                quick_bar, text=lbl, height=28, width=w, font=ctk.CTkFont(size=10),
-                fg_color=t["bg_card"], hover_color=t["bg_hover"], text_color=t["text_primary"], command=cmd,
-            ).pack(side="left", padx=2)
+            top_row,
+            text=self._get_custom_words_btn_text(),
+            width=128,
+            height=34,
+            corner_radius=8,
+            font=font(11, bold=True),
+            border_width=1,
+            **resolve(BTN_INNER, t),
+            command=self._open_custom_words_modal,
+        ).pack(side="right", pady=4)
 
-        scroll = ctk.CTkScrollableFrame(modal, fg_color=t["bg_card"], corner_radius=10)
-        scroll.pack(fill="both", expand=True, padx=12, pady=(0, 8))
+        # 3) ORTA 2 KOLONLU MODERN AYAR KARTLARI
+        cols_wrap = ctk.CTkFrame(card, fg_color="transparent")
+        cols_wrap.pack(side="top", fill="both", expand=True, padx=18, pady=6)
+        cols_wrap.grid_columnconfigure((0, 1), weight=1, uniform="setup_col")
+        cols_wrap.grid_rowconfigure(0, weight=1)
 
-        for st in valid:
-            is_competed = st in competed_set
-            is_checked = (st in self.contestant_queue) if self.contestant_queue else (not is_competed)
-            var = ctk.BooleanVar(value=is_checked)
-            check_vars[st] = var
+        # SOL KART: SINIF VE ÜNİTE SEÇİMİ
+        left_box = ctk.CTkFrame(
+            cols_wrap, fg_color=t["bg_card_inner"], corner_radius=12, border_width=1, border_color=t["border"]
+        )
+        left_box.grid(row=0, column=0, padx=(0, 6), pady=2, sticky="nsew")
 
-            row = ctk.CTkFrame(scroll, fg_color="transparent")
-            row.pack(fill="x", padx=8, pady=3)
-            ctk.CTkCheckBox(
-                row,
-                text=f"{st}{'  [✓ Yarıştı]' if is_competed else ''}",
-                variable=var,
-                font=font(12, slant="italic" if is_competed else "roman"),
-                text_color=t["text_secondary"] if is_competed else t["text_primary"],
-                fg_color=t["accent"],
-                hover_color=t["accent_hover"],
-            ).pack(side="left")
+        ctk.CTkLabel(
+            left_box,
+            text="1. Müfredat",
+            font=font(14, bold=True),
+            text_color=t["text_primary"],
+        ).pack(anchor="w", padx=16, pady=(14, 10))
 
-        def on_confirm():
-            chosen_list = [st for st, var in check_vars.items() if var.get()]
-            if not chosen_list:
-                messagebox.showinfo("Uyarı", "Lütfen en az bir öğrenci seçiniz.", parent=modal)
-                return
-            self.contestant_queue = chosen_list
-            self.queue_index = 0
-            self.active_student = chosen_list[0]
-            self.student_menu.set(self.active_student)
-            self.active_contestant_lbl.configure(text=f"👤 Yarışmacı: {self.active_student} (1/{len(chosen_list)})")
-            self._update_queue_display()
-            self.sound.play_tick()
-            modal.destroy()
+        # Sınıf seviyesi dropdown
+        ctk.CTkLabel(
+            left_box, text="Sınıf Seviyesi", font=font(11, bold=True), text_color=t["text_secondary"]
+        ).pack(anchor="w", padx=16, pady=(2, 4))
 
-        ctk.CTkButton(
-            modal, text="✔️ Seçilen Öğrencileri Kuyruğa Ekle", height=38, font=font(12, bold=True),
-            **resolve(BTN_ACCENT, t), command=on_confirm,
-        ).pack(fill="x", padx=12, pady=(0, 12))
+        grades = [str(g) for g in range(2, 13)]
+        self.grade_menu = ctk.CTkOptionMenu(
+            left_box,
+            values=grades,
+            height=38,
+            corner_radius=8,
+            font=font(13, bold=True),
+            dropdown_font=font(12),
+            command=self._on_grade_changed,
+            fg_color=t["bg_card"],
+            button_color=t["bg_hover"],
+            button_hover_color=t["accent"],
+            text_color=t["text_primary"],
+            dropdown_fg_color=t["bg_card"],
+            dropdown_text_color=t["text_primary"],
+            dropdown_hover_color=t["bg_hover"],
+        )
+        self.grade_menu.set(self.selected_grade)
+        self.grade_menu.pack(fill="x", padx=16, pady=(0, 12))
 
-    def _update_queue_display(self):
-        remaining_q = self.contestant_queue[self.queue_index:] if self.contestant_queue else []
-        self.queue_count_lbl.configure(text=f"({len(remaining_q)})")
+        # Ünite dropdown
+        ctk.CTkLabel(
+            left_box, text="Ünite", font=font(11, bold=True), text_color=t["text_secondary"]
+        ).pack(anchor="w", padx=16, pady=(2, 4))
 
-        if not remaining_q:
-            self.queue_names_lbl.configure(text="Bekleyen öğrenci yok.\n'Çoklu Seçim' ile liste ekleyebilirsiniz.")
+        units = get_units_for_grade(self.selected_grade)
+        if self.selected_unit not in units:
+            self.selected_unit = units[0]
+
+        self.unit_menu = ctk.CTkOptionMenu(
+            left_box,
+            values=units,
+            height=38,
+            corner_radius=8,
+            font=font(12, bold=True),
+            dropdown_font=font(12),
+            command=self._on_unit_changed,
+            fg_color=t["bg_card"],
+            button_color=t["bg_hover"],
+            button_hover_color=t["accent"],
+            text_color=t["text_primary"],
+            dropdown_fg_color=t["bg_card"],
+            dropdown_text_color=t["text_primary"],
+            dropdown_hover_color=t["bg_hover"],
+        )
+        self.unit_menu.set(self.selected_unit)
+        self.unit_menu.pack(fill="x", padx=16, pady=(0, 14))
+
+        # Havuz özeti rozeti
+        self.setup_pool_badge = ctk.CTkLabel(
+            left_box,
+            text="",
+            font=mono_font(11, bold=True),
+            fg_color=t["bg_card"],
+            text_color=t["accent"],
+            corner_radius=8,
+            height=34,
+        )
+        self.setup_pool_badge.pack(fill="x", padx=16, pady=(4, 14))
+
+        # SAĞ KART: OYUN KURALLARI & SÜRE
+        right_box = ctk.CTkFrame(
+            cols_wrap, fg_color=t["bg_card_inner"], corner_radius=12, border_width=1, border_color=t["border"]
+        )
+        right_box.grid(row=0, column=1, padx=(6, 0), pady=2, sticky="nsew")
+
+        ctk.CTkLabel(
+            right_box,
+            text="2. Oyun Ayarları",
+            font=font(14, bold=True),
+            text_color=t["text_primary"],
+        ).pack(anchor="w", padx=16, pady=(14, 10))
+
+        # İçerik Türü
+        ctk.CTkLabel(
+            right_box, text="Soru Türü", font=font(11, bold=True), text_color=t["text_secondary"]
+        ).pack(anchor="w", padx=16, pady=(2, 4))
+
+        mode_btns = ctk.CTkFrame(right_box, fg_color="transparent")
+        mode_btns.pack(fill="x", padx=16, pady=(0, 12))
+        mode_btns.grid_columnconfigure((0, 1), weight=1)
+
+        self.btn_word = ctk.CTkButton(
+            mode_btns, text="KELİME", height=36, corner_radius=8, font=font(12, bold=True),
+            border_width=1, command=lambda: self._set_mode("KELİME"),
+        )
+        self.btn_word.grid(row=0, column=0, padx=(0, 4), sticky="ew")
+
+        self.btn_phrase = ctk.CTkButton(
+            mode_btns, text="KALIP", height=36, corner_radius=8, font=font(12, bold=True),
+            border_width=1, command=lambda: self._set_mode("KALIP"),
+        )
+        self.btn_phrase.grid(row=0, column=1, padx=(4, 0), sticky="ew")
+
+        # Süre Modu
+        ctk.CTkLabel(
+            right_box, text="Zamanlama", font=font(11, bold=True), text_color=t["text_secondary"]
+        ).pack(anchor="w", padx=16, pady=(2, 4))
+
+        timed_btns = ctk.CTkFrame(right_box, fg_color="transparent")
+        timed_btns.pack(fill="x", padx=16, pady=(0, 10))
+        timed_btns.grid_columnconfigure((0, 1), weight=1)
+
+        self.btn_timed = ctk.CTkButton(
+            timed_btns, text="SÜRELİ", height=36, corner_radius=8, font=font(12, bold=True),
+            border_width=1, command=lambda: self._set_timed(True),
+        )
+        self.btn_timed.grid(row=0, column=0, padx=(0, 4), sticky="ew")
+
+        self.btn_untimed = ctk.CTkButton(
+            timed_btns, text="SÜRESİZ", height=36, corner_radius=8, font=font(12, bold=True),
+            border_width=1, command=lambda: self._set_timed(False),
+        )
+        self.btn_untimed.grid(row=0, column=1, padx=(4, 0), sticky="ew")
+
+        # Süre seçenekleri
+        self.r_dur = ctk.CTkFrame(right_box, fg_color="transparent")
+        self.r_dur.pack(fill="x", padx=16, pady=(0, 10))
+        self.r_dur.grid_columnconfigure((0, 1, 2), weight=1)
+
+        self.dur_btn_map = {}
+        for idx, sec in enumerate((30, 45, 60)):
+            b = ctk.CTkButton(
+                self.r_dur, text=f"{sec} sn.", height=34, corner_radius=8, font=font(12, bold=True),
+                border_width=1, command=lambda s=sec: self._set_duration(s),
+            )
+            b.grid(row=0, column=idx, padx=3, sticky="ew")
+            self.dur_btn_map[sec] = b
+
+        # Puan kuralı rozeti
+        ctk.CTkLabel(
+            right_box,
+            text="Doğru: +10 Puan   •   Yanlış: -1 Puan",
+            font=mono_font(11, bold=True),
+            fg_color=t["bg_card"],
+            text_color=t["text_secondary"],
+            corner_radius=8,
+            height=34,
+        ).pack(side="bottom", fill="x", padx=16, pady=(4, 14))
+
+        self._refresh_setup_button_styles()
+
+    def _on_grade_changed(self, val: str):
+        self.selected_grade = str(val)
+        units = get_units_for_grade(self.selected_grade)
+        self.selected_unit = units[0]
+        self.unit_menu.configure(values=units)
+        self.unit_menu.set(self.selected_unit)
+        if self.selected_grade == "2":
+            self.selected_mode = "KELİME"
+        self._refresh_setup_button_styles()
+        self.sound.play_tick()
+
+    def _on_unit_changed(self, val: str):
+        self.selected_unit = str(val)
+        self._refresh_setup_button_styles()
+        self.sound.play_tick()
+
+    def _set_timed(self, timed: bool):
+        self.is_timed = bool(timed)
+        self._refresh_setup_button_styles()
+        self.sound.play_tick()
+
+    def _set_mode(self, mode: str):
+        self.selected_mode = mode
+        self._refresh_setup_button_styles()
+        self.sound.play_tick()
+
+    def _set_duration(self, sec: int):
+        self.selected_duration = int(sec)
+        self._refresh_setup_button_styles()
+        self.sound.play_tick()
+
+    def _refresh_setup_button_styles(self):
+        t = self.tm.get_theme()
+        act = resolve(BTN_ACCENT, t)
+        act["border_color"] = t["accent"]
+        inact = resolve(BTN_CARD, t)
+
+        self.btn_timed.configure(**(act if self.is_timed else inact))
+        self.btn_untimed.configure(**(inact if self.is_timed else act))
+
+        if self.is_timed:
+            self.r_dur.pack(fill="x", padx=16, pady=(0, 10))
         else:
-            lines = [f"{'🟢 Şu an:' if i == 0 else f'{i + 1}.'} {name}" for i, name in enumerate(remaining_q[:3])]
-            if len(remaining_q) > 3:
-                lines.append(f"... ve {len(remaining_q) - 3} kişi daha")
-            self.queue_names_lbl.configure(text="\n".join(lines))
+            self.r_dur.pack_forget()
+
+        if self.selected_grade == "2":
+            self.btn_phrase.grid_remove()
+        else:
+            self.btn_phrase.grid(row=0, column=1, padx=(4, 0), sticky="ew")
+
+        self.btn_word.configure(**(act if self.selected_mode == "KELİME" else inact))
+        self.btn_phrase.configure(**(act if self.selected_mode == "KALIP" else inact))
+
+        for sec, b in self.dur_btn_map.items():
+            b.configure(**(act if sec == self.selected_duration else inact))
+
+        if hasattr(self, "setup_pool_badge") and self.setup_pool_badge.winfo_exists():
+            q_cnt = len(get_questions_for_selection(self.selected_grade, self.selected_unit, self.selected_mode))
+            self.setup_pool_badge.configure(text=f"{self.selected_grade}. Sınıf • {q_cnt} Benzersiz Soru")
+
+    def _confirm_setup_and_pick_student(self):
+        custom_raw = self.dm.get_custom_vocabulary()
+        only_custom = bool(self.dm.get_setting("vocab_only_custom", False))
+        self.deck = get_questions_for_selection(
+            grade=self.selected_grade,
+            unit=self.selected_unit,
+            mode=self.selected_mode,
+            custom_words=custom_raw,
+            only_custom=only_custom,
+        )
+        self.total_questions = len(self.deck)
+        self.question_index = 0
+        if self._pick_random_student_auto_cycle():
+            self.sound.play_reveal()
+            self._show_avatar_stage()
 
     # =========================================================================
-    # SÜRE, SORU VE PUAN AKIŞI (- PUAN DESTEKLİ)
+    # EKRAN 2: RASTGELE ÖĞRENCİ KURASI + 24 PROFİL SEÇİMİ + SABİT OYUNA BAŞLA
     # =========================================================================
-    def _on_duration_selected(self, choice):
-        if self.is_running:
-            return
-        self.selected_duration = 30 if "30" in choice else (60 if "60" in choice else 45)
+    def _reroll_random_student(self):
+        if self._pick_random_student_auto_cycle():
+            self.sound.play_reveal()
+            self._show_avatar_stage()
+
+    def _show_avatar_stage(self):
+        self._stop_timers()
+        self.current_stage = "avatar"
+        t = self.tm.get_theme()
+
+        for ch in self.stage_col.winfo_children():
+            ch.destroy()
+
+        card = self.styled(
+            ctk.CTkFrame(self.stage_col, corner_radius=14, border_width=1), CARD
+        )
+        card.pack(fill="both", expand=True, padx=2, pady=2)
+
+        # 1) ALT "OYUNA BAŞLA" BARI (Her çözünürlükte kesin görünür)
+        bot_bar = ctk.CTkFrame(card, fg_color="transparent")
+        bot_bar.pack(side="bottom", fill="x", padx=16, pady=(6, 14))
+
+        self.btn_start_after_avatar = ctk.CTkButton(
+            bot_bar,
+            text=f"Oyuna Başla  —  {self.active_student}",
+            height=46,
+            corner_radius=12,
+            font=font(15, bold=True),
+            **resolve(BTN_SUCCESS, t),
+            command=self._start_gameplay_stage,
+        )
+        self.btn_start_after_avatar.pack(fill="x")
+
+        # 2) ÜST ÖĞRENCİ ÖZET KARTI
+        head_bar = ctk.CTkFrame(
+            card, fg_color=t["bg_card_inner"], corner_radius=12, border_width=1, border_color=t["border"]
+        )
+        head_bar.pack(side="top", fill="x", padx=16, pady=(14, 8))
+
+        h_in = ctk.CTkFrame(head_bar, fg_color="transparent")
+        h_in.pack(fill="x", padx=14, pady=10)
+
+        self.av_preview_canvas = tk.Canvas(
+            h_in, width=62, height=62, bg=t["bg_card_inner"], highlightthickness=0
+        )
+        self.av_preview_canvas.pack(side="left", padx=(0, 14))
+        draw_profile_avatar(self.av_preview_canvas, 31, 31, 27, self.selected_avatar, is_selected=True, accent_color=t["accent"])
+
+        txt_col = ctk.CTkFrame(h_in, fg_color="transparent")
+        txt_col.pack(side="left", fill="x", expand=True)
+
+        cname = self.dm.get_active_class()
+        rem_cnt = len(self._get_remaining_uncompeted_students(cname))
+        tot_cnt = len(self._get_class_valid_students(cname))
+
+        ctk.CTkLabel(
+            txt_col,
+            text=self.active_student,
+            font=font(19, bold=True),
+            text_color=t["text_primary"],
+            anchor="w",
+        ).pack(anchor="w")
+
+        ctk.CTkLabel(
+            txt_col,
+            text=f"{self.selected_grade}. Sınıf  •  {self.selected_unit}  •  Kalan: {rem_cnt}/{tot_cnt}",
+            font=font(11),
+            text_color=t["text_secondary"],
+            anchor="w",
+        ).pack(anchor="w", pady=(2, 0))
+
+        ctk.CTkButton(
+            h_in,
+            text="Başka Öğrenci",
+            width=110,
+            height=34,
+            corner_radius=8,
+            font=font(11, bold=True),
+            border_width=1,
+            **resolve(BTN_INNER, t),
+            command=self._reroll_random_student,
+        ).pack(side="right", padx=(6, 0))
+
+        ctk.CTkButton(
+            h_in,
+            text="Ayarlar",
+            width=76,
+            height=34,
+            corner_radius=8,
+            font=font(11, bold=True),
+            border_width=1,
+            **resolve(BTN_INNER, t),
+            command=self._show_setup_stage,
+        ).pack(side="right")
+
+        # 3) ORTA: 24 İSİMSİZ KALİTELİ PROFİL FOTOĞRAFI (8x3 Izgara)
+        grid_frame = ctk.CTkFrame(card, fg_color="transparent")
+        grid_frame.pack(side="top", fill="both", expand=True, padx=16, pady=4)
+
+        cols = 8
+        rows = 3
+        for c in range(cols):
+            grid_frame.grid_columnconfigure(c, weight=1)
+        for r in range(rows):
+            grid_frame.grid_rowconfigure(r, weight=1)
+
+        self._avatar_cells = []
+        for idx, prof in enumerate(AVATAR_PROFILES):
+            r = idx // cols
+            c = idx % cols
+            is_sel = prof["id"] == self.selected_avatar["id"]
+            c_bg = t["bg_hover"] if is_sel else t["bg_card_inner"]
+
+            cell = ctk.CTkFrame(
+                grid_frame,
+                fg_color=c_bg,
+                corner_radius=12,
+                border_width=2 if is_sel else 1,
+                border_color=t["accent"] if is_sel else t["border"],
+                cursor="hand2",
+            )
+            cell.grid(row=r, column=c, padx=4, pady=4, sticky="nsew")
+
+            cv = tk.Canvas(cell, width=54, height=54, bg=c_bg, highlightthickness=0, cursor="hand2")
+            cv.place(relx=0.5, rely=0.5, anchor="center")
+            draw_profile_avatar(cv, 27, 27, 23, prof, is_selected=is_sel, accent_color=t["accent"])
+
+            for w in (cell, cv):
+                w.bind("<Button-1>", lambda _e, p=prof: self._on_avatar_picked(p))
+                w.bind("<Double-Button-1>", lambda _e, p=prof: (self._on_avatar_picked(p), self._start_gameplay_stage()))
+            self._avatar_cells.append((prof, cell, cv))
+
+    def _on_avatar_picked(self, profile: dict):
+        self.selected_avatar = profile
+        self.student_avatars[self.active_student] = profile
+        t = self.tm.get_theme()
+
+        if hasattr(self, "av_preview_canvas") and self.av_preview_canvas.winfo_exists():
+            self.av_preview_canvas.delete("all")
+            draw_profile_avatar(self.av_preview_canvas, 31, 31, 27, self.selected_avatar, is_selected=True, accent_color=t["accent"])
+
+        for prof, cell, cv in getattr(self, "_avatar_cells", []):
+            is_sel = prof["id"] == self.selected_avatar["id"]
+            c_bg = t["bg_hover"] if is_sel else t["bg_card_inner"]
+            cell.configure(
+                fg_color=c_bg,
+                border_width=2 if is_sel else 1,
+                border_color=t["accent"] if is_sel else t["border"],
+            )
+            cv.configure(bg=c_bg)
+            cv.delete("all")
+            draw_profile_avatar(cv, 27, 27, 23, prof, is_selected=is_sel, accent_color=t["accent"])
+
+        self.sound.play_tick()
+
+    # =========================================================================
+    # EKRAN 3: YARIŞMA SAHNESİ (MODERN TELEMETRİ + İLERLEME ÇUBUĞU + A/B/C/D BUTONLARI)
+    # =========================================================================
+    def _start_gameplay_stage(self):
+        self._stop_timers()
+        self.current_stage = "playing"
+        self.student_avatars[self.active_student] = self.selected_avatar
+        t = self.tm.get_theme()
+
+        if len(self.deck) < 10:
+            custom_raw = self.dm.get_custom_vocabulary()
+            only_custom = bool(self.dm.get_setting("vocab_only_custom", False))
+            self.deck = get_questions_for_selection(
+                grade=self.selected_grade,
+                unit=self.selected_unit,
+                mode=self.selected_mode,
+                custom_words=custom_raw,
+                only_custom=only_custom,
+            )
+            self.total_questions = len(self.deck)
+            self.question_index = 0
+
+        self.correct_count = 0
+        self.wrong_count = 0
+        self.round_score = 0
         self.time_left = self.selected_duration
-        self.timer_display_lbl.configure(text=f"⏱️ 00:{self.time_left:02d}")
+        self.is_running = True
+        self.is_paused = False
+        self.answering_locked = False
+
+        for ch in self.stage_col.winfo_children():
+            ch.destroy()
+
+        # 1) ALT 2x2 BÜYÜK CEVAP KARTLARI (Önce side="bottom" olarak sabitlenir)
+        self.options_frame = ctk.CTkFrame(self.stage_col, fg_color="transparent")
+        self.options_frame.pack(side="bottom", fill="x", padx=0, pady=(2, 2))
+        self.options_frame.grid_columnconfigure((0, 1), weight=1, uniform="opt_col")
+        self.options_frame.grid_rowconfigure((0, 1), weight=1)
+
+        self.option_buttons = []
+        for idx in range(4):
+            btn = ctk.CTkButton(
+                self.options_frame,
+                text="",
+                height=74,
+                corner_radius=12,
+                font=font(16, bold=True),
+                border_width=1.5,
+                command=lambda i=idx: self._on_option_clicked(i),
+                **resolve(BTN_CARD, t),
+            )
+            btn.grid(row=idx // 2, column=idx % 2, padx=5, pady=5, sticky="nsew")
+            self.option_buttons.append(btn)
+
+        # 2) ÜST DURUM & SAYAÇ ÇUBUĞU
+        top_hud = self.styled(
+            ctk.CTkFrame(self.stage_col, corner_radius=12, border_width=1), CARD
+        )
+        top_hud.pack(side="top", fill="x", padx=2, pady=(0, 8))
+
+        hud_in = ctk.CTkFrame(top_hud, fg_color="transparent")
+        hud_in.pack(fill="x", padx=12, pady=(8, 6))
+
+        # Sol: Öğrenci Avatarı + Adı + Bitir
+        left_p = ctk.CTkFrame(hud_in, fg_color="transparent")
+        left_p.pack(side="left")
+
+        av_cv = tk.Canvas(left_p, width=42, height=42, bg=t["bg_card"], highlightthickness=0)
+        av_cv.pack(side="left", padx=(0, 8))
+        draw_profile_avatar(av_cv, 21, 21, 19, self.selected_avatar, accent_color=t["accent"])
+
+        name_stack = ctk.CTkFrame(left_p, fg_color="transparent")
+        name_stack.pack(side="left", padx=(0, 10))
+        ctk.CTkLabel(
+            name_stack, text=self.active_student, font=font(13, bold=True), text_color=t["text_primary"], anchor="w"
+        ).pack(anchor="w")
+        self.lbl_q_counter = ctk.CTkLabel(
+            name_stack, text=f"Soru 1 / {self.total_questions}", font=mono_font(10, bold=True), text_color=t["text_secondary"], anchor="w"
+        )
+        self.lbl_q_counter.pack(anchor="w")
+
+        ctk.CTkButton(
+            left_p,
+            text="Bitir",
+            width=54,
+            height=30,
+            corner_radius=8,
+            font=font(11, bold=True),
+            **resolve(BTN_DANGER_SOFT, t),
+            command=self._finish_round,
+        ).pack(side="left")
+
+        # Orta: Kronometre Kapsülü
+        mid_p = ctk.CTkFrame(hud_in, fg_color="transparent")
+        mid_p.pack(side="left", expand=True)
+
+        t_str = f"00:{self.time_left:02d}" if self.is_timed else "SÜRESİZ"
+        self.lbl_timer = ctk.CTkLabel(
+            mid_p,
+            text=t_str,
+            font=mono_font(24, bold=True),
+            text_color=t["accent"],
+            fg_color=t["bg_card_inner"],
+            corner_radius=10,
+            width=116,
+            height=38,
+        )
+        self.lbl_timer.pack(side="left", padx=6)
+
+        self.btn_pause = ctk.CTkButton(
+            mid_p,
+            text="II",
+            width=36,
+            height=34,
+            corner_radius=8,
+            font=mono_font(12, bold=True),
+            border_width=1,
+            **resolve(BTN_INNER, t),
+            command=self._toggle_pause,
+        )
+        self.btn_pause.pack(side="left", padx=(2, 0))
+
+        # Sağ: Doğru / Yanlış / Puan Rozetleri
+        right_p = ctk.CTkFrame(hud_in, fg_color="transparent")
+        right_p.pack(side="right")
+
+        self.lbl_correct = ctk.CTkLabel(
+            right_p, text="0 D", font=mono_font(13, bold=True),
+            fg_color=t["success_bg"], text_color=t["success_text"],
+            corner_radius=8, width=54, height=30,
+        )
+        self.lbl_correct.pack(side="left", padx=3)
+
+        self.lbl_wrong = ctk.CTkLabel(
+            right_p, text="0 Y", font=mono_font(13, bold=True),
+            fg_color=t["danger_bg"], text_color=t["danger_text"],
+            corner_radius=8, width=54, height=30,
+        )
+        self.lbl_wrong.pack(side="left", padx=3)
+
+        self.lbl_score = ctk.CTkLabel(
+            right_p, text="0 P", font=mono_font(14, bold=True),
+            fg_color=t["accent"], text_color=t["accent_text"],
+            corner_radius=8, width=64, height=30,
+        )
+        self.lbl_score.pack(side="left", padx=(3, 0))
+
+        # Görsel Süre Çubuğu
+        self.time_progress = ctk.CTkProgressBar(
+            top_hud, height=5, corner_radius=3, progress_color=t["accent"]
+        )
+        self.time_progress.pack(fill="x", padx=12, pady=(0, 8))
         self.time_progress.set(1.0)
 
-    def _prepare_idle_screen(self):
-        t = self.tm.get_theme()
-        self.word_label.configure(text="Yarışmaya Hazır mısın?", text_color=t["text_primary"])
-        self.type_label.configure(
-            text="Öğrenci belirleyip 'Yarışmayı Başlat' butonuna basınız. (Doğru: +10 Puan, Yanlış: -5 Puan)"
+        # 3) ORTA SORU SAHNESİ KARTI
+        self.question_card = self.styled(
+            ctk.CTkFrame(self.stage_col, corner_radius=14, border_width=1), CARD
         )
-        self.feedback_label.configure(text="")
-        for idx, btn in enumerate(self.option_buttons):
-            btn.configure(
-                text=f"{OPTION_LABELS[idx]}  Başlatılınca Aktif Olur",
-                fg_color=t["bg_card"],
-                hover_color=t["bg_card"],
-                text_color=t["text_secondary"],
-                border_color=t["border"],
-                state="disabled",
-            )
+        self.question_card.pack(side="top", fill="both", expand=True, padx=2, pady=(0, 8))
 
-    def _set_controls_state(self, state):
-        for w in (self.duration_seg, self.student_menu, self.btn_kura, self.btn_queue_modal, self.btn_reset_cycle, self.btn_custom_words):
-            w.configure(state=state)
+        self.unit_chip = ctk.CTkLabel(
+            self.question_card,
+            text=f"  {self.selected_grade}. Sınıf  •  {self.selected_unit}  •  {self.selected_mode}  ",
+            font=font(11, bold=True),
+            fg_color=t["bg_card_inner"],
+            text_color=t["text_secondary"],
+            corner_radius=8,
+            height=28,
+        )
+        self.unit_chip.pack(pady=(16, 4))
+
+        self.word_label = ctk.CTkLabel(
+            self.question_card,
+            text="",
+            font=font(40, bold=True),
+            text_color=t["text_primary"],
+            wraplength=560,
+            justify="center",
+        )
+        self.word_label.pack(expand=True, pady=(4, 4))
+
+        self.feedback_label = ctk.CTkLabel(
+            self.question_card,
+            text="Doğru anlamı seçin (+10 / -1)",
+            font=font(12, bold=True),
+            text_color=t["text_muted"],
+        )
+        self.feedback_label.pack(pady=(0, 14))
+
+        self.sound.play_reveal()
+        self._load_next_question()
+
+        if self.is_timed:
+            self._timer_id = self.after(1000, self._timer_tick)
+
+    def _load_next_question(self):
+        if not self.is_running:
+            return
+
+        self.answering_locked = False
+        t = self.tm.get_theme()
+
+        if not self.deck:
+            self._finish_round()
+            return
+
+        self.current_q = self.deck.pop(0)
+        self.question_index += 1
+
+        en_word = self.current_q["word"]
+        f_size = 42 if len(en_word) < 18 else (30 if len(en_word) < 36 else 22)
+        self.word_label.configure(text=en_word, font=font(f_size, bold=True), text_color=t["text_primary"])
+        self.feedback_label.configure(text="Doğru anlamı seçin (+10 / -1)", text_color=t["text_muted"])
+        self.lbl_q_counter.configure(text=f"Soru {self.question_index} / {self.total_questions}")
+
+        self.current_correct = self.current_q["options"][0]
+        opts = list(self.current_q["options"])
+        random.shuffle(opts)
+        self.shuffled_options = opts
+
+        btn_style = resolve(BTN_CARD, t)
+        for idx, btn in enumerate(self.option_buttons):
+            tr_txt = f"{OPTION_KEYS[idx]})  {opts[idx]}"
+            bf_size = 16 if len(tr_txt) < 26 else 13
+            btn.configure(text=tr_txt, font=font(bf_size, bold=True), state="normal", **btn_style)
+
+    def _on_option_clicked(self, chosen_idx: int):
+        if not self.is_running or self.is_paused or self.answering_locked:
+            return
+
+        self.answering_locked = True
+        t = self.tm.get_theme()
+        chosen_text = self.shuffled_options[chosen_idx]
+        correct_text = self.current_correct
+
+        if chosen_text == correct_text:
+            self.correct_count += 1
+            self.round_score += 10
+            self.option_buttons[chosen_idx].configure(**resolve(BTN_SUCCESS, t))
+            self.feedback_label.configure(text="Doğru! +10 Puan", text_color=t["success"])
+            self.sound.play_reveal()
+        else:
+            self.wrong_count += 1
+            self.round_score -= 1
+            self.option_buttons[chosen_idx].configure(**resolve(BTN_DANGER, t))
+            for idx, opt in enumerate(self.shuffled_options):
+                if opt == correct_text:
+                    self.option_buttons[idx].configure(**resolve(BTN_SUCCESS, t))
+            self.feedback_label.configure(
+                text=f"Yanlış (-1 Puan)  •  Doğru: {correct_text}", text_color=t["danger"]
+            )
+            if hasattr(self.sound, "play_error"):
+                self.sound.play_error()
+            else:
+                self.sound.play_tick()
+
+        self.lbl_correct.configure(text=f"{self.correct_count} D")
+        self.lbl_wrong.configure(text=f"{self.wrong_count} Y")
+        self.lbl_score.configure(
+            text=f"{self.round_score} P",
+            fg_color=t["danger"] if self.round_score < 0 else t["accent"],
+            text_color="#ffffff" if self.round_score < 0 else t["accent_text"],
+        )
+
+        if self._after_next_q:
+            self.after_cancel(self._after_next_q)
+        self._after_next_q = self.after(360, self._load_next_question)
+
+    def _timer_tick(self):
+        if not self.is_running or not self.is_timed:
+            return
+
+        if not self.is_paused:
+            self.time_left -= 1
+            t = self.tm.get_theme()
+            if hasattr(self, "lbl_timer") and self.lbl_timer.winfo_exists():
+                self.lbl_timer.configure(text=f"00:{max(0, self.time_left):02d}")
+                if hasattr(self, "time_progress") and self.time_progress.winfo_exists():
+                    self.time_progress.set(max(0.0, self.time_left / float(self.selected_duration)))
+                if self.time_left <= 5:
+                    self.lbl_timer.configure(text_color=t["danger"])
+                    self.time_progress.configure(progress_color=t["danger"])
+                    self.sound.play_tick()
+                elif self.time_left <= 10:
+                    self.lbl_timer.configure(text_color="#f59e0b")
+                    self.time_progress.configure(progress_color="#f59e0b")
+
+            if self.time_left <= 0:
+                self._finish_round()
+                return
+
+        self._timer_id = self.after(1000, self._timer_tick)
+
+    def _toggle_pause(self):
+        if not self.is_running:
+            return
+        self.is_paused = not self.is_paused
+        t = self.tm.get_theme()
+        if self.is_paused:
+            self.btn_pause.configure(text="▶")
+            self.word_label.configure(text="Duraklatıldı", text_color=t["accent"])
+            for btn in self.option_buttons:
+                btn.configure(state="disabled")
+        else:
+            self.btn_pause.configure(text="II")
+            if self.current_q:
+                self.word_label.configure(text=self.current_q["word"], text_color=t["text_primary"])
+            for btn in self.option_buttons:
+                btn.configure(state="normal")
+        self.sound.play_tick()
+
+    # =========================================================================
+    # EKRAN 4: TUR SONU KARTI (TEBRİKLER + 3 İSTATİSTİK KUTUSU + SIRADAKİ ÖĞRENCİ)
+    # =========================================================================
+    def _finish_round(self):
+        self._stop_timers()
+        self.is_running = False
+        self.is_paused = False
+        self.current_stage = "result"
+        t = self.tm.get_theme()
+
+        cname = self.dm.get_active_class()
+        if self.active_student and cname:
+            self.dm.mark_vocab_competed(self.active_student, cname)
+            if not self._get_remaining_uncompeted_students(cname):
+                self.dm.reset_vocab_competed(cname)
+
+        if self.active_student:
+            self.leaderboard_records.append({
+                "student": self.active_student,
+                "score": self.round_score,
+                "correct": self.correct_count,
+                "wrong": self.wrong_count,
+                "avatar": self.selected_avatar,
+                "grade": self.selected_grade,
+            })
+            self.leaderboard_records.sort(key=lambda r: (r["score"], r["correct"], -r["wrong"]), reverse=True)
+            self._render_leaderboard()
+
+        self.sound.play_complete_fanfare()
+
+        for ch in self.stage_col.winfo_children():
+            ch.destroy()
+
+        card = self.styled(
+            ctk.CTkFrame(self.stage_col, corner_radius=14, border_width=1), CARD
+        )
+        card.pack(fill="both", expand=True, padx=2, pady=2)
+
+        bot_bar = ctk.CTkFrame(card, fg_color="transparent")
+        bot_bar.pack(side="bottom", fill="x", padx=22, pady=(4, 16))
+
+        ctk.CTkButton(
+            bot_bar,
+            text="Sıradaki Öğrenci",
+            height=46,
+            corner_radius=12,
+            font=font(15, bold=True),
+            **resolve(BTN_SUCCESS, t),
+            command=self._on_next_student_clicked,
+        ).pack(side="left", fill="x", expand=True, padx=(0, 8))
+
+        ctk.CTkButton(
+            bot_bar,
+            text="Ayarlar",
+            width=110,
+            height=46,
+            corner_radius=12,
+            font=font(13, bold=True),
+            border_width=1,
+            **resolve(BTN_INNER, t),
+            command=self._show_setup_stage,
+        ).pack(side="right")
+
+        mid_box = ctk.CTkFrame(card, fg_color="transparent")
+        mid_box.pack(side="top", fill="both", expand=True, padx=24, pady=12)
+
+        av_cv = tk.Canvas(mid_box, width=88, height=88, bg=t["bg_card"], highlightthickness=0)
+        av_cv.pack(pady=(12, 6))
+        draw_profile_avatar(av_cv, 44, 44, 39, self.selected_avatar, is_selected=True, accent_color=t["accent"])
+
+        ctk.CTkLabel(
+            mid_box,
+            text=self.active_student,
+            font=font(19, bold=True),
+            text_color=t["text_primary"],
+        ).pack(pady=(0, 2))
+
+        ctk.CTkLabel(
+            mid_box,
+            text=f"{self.round_score} Puan",
+            font=mono_font(56, bold=True),
+            text_color=t["accent"] if self.round_score >= 0 else t["danger"],
+        ).pack(pady=(2, 14))
+
+        # 3 İstatistik Kartı
+        stats_row = ctk.CTkFrame(mid_box, fg_color="transparent")
+        stats_row.pack(fill="x", padx=20, pady=4)
+        stats_row.grid_columnconfigure((0, 1, 2), weight=1, uniform="res_stat")
+
+        total_ans = self.correct_count + self.wrong_count
+        acc_pct = int(round((self.correct_count / float(total_ans)) * 100)) if total_ans > 0 else 0
+
+        for idx, (lbl_title, val_txt, val_col) in enumerate([
+            ("Doğru (+10)", str(self.correct_count), t["success"]),
+            ("Yanlış (-1)", str(self.wrong_count), t["danger"]),
+            ("Başarı", f"%{acc_pct}", t["accent"]),
+        ]):
+            sc = ctk.CTkFrame(
+                stats_row, fg_color=t["bg_card_inner"], corner_radius=10, border_width=1, border_color=t["border"]
+            )
+            sc.grid(row=0, column=idx, padx=5, sticky="nsew")
+            ctk.CTkLabel(sc, text=val_txt, font=mono_font(22, bold=True), text_color=val_col).pack(pady=(10, 2))
+            ctk.CTkLabel(sc, text=lbl_title, font=font(11, bold=True), text_color=t["text_secondary"]).pack(pady=(0, 10))
+
+    def _on_next_student_clicked(self):
+        if len(self.deck) < 15:
+            custom_raw = self.dm.get_custom_vocabulary()
+            only_custom = bool(self.dm.get_setting("vocab_only_custom", False))
+            self.deck = get_questions_for_selection(
+                grade=self.selected_grade,
+                unit=self.selected_unit,
+                mode=self.selected_mode,
+                custom_words=custom_raw,
+                only_custom=only_custom,
+            )
+            self.total_questions = len(self.deck)
+            self.question_index = 0
+        if self._pick_random_student_auto_cycle():
+            self.sound.play_reveal()
+            self._show_avatar_stage()
+
+    # =========================================================================
+    # PUAN TABLOSU & YARDIMCI METOTLAR
+    # =========================================================================
+    def _render_leaderboard(self):
+        if not hasattr(self, "lb_scroll"):
+            return
+        for child in self.lb_scroll.winfo_children():
+            child.destroy()
+
+        t = self.tm.get_theme()
+        cname = self.dm.get_active_class()
+        rem_cnt = len(self._get_remaining_uncompeted_students(cname))
+        tot_cnt = len(self._get_class_valid_students(cname))
+        if hasattr(self, "lb_pill_box") and self.lb_pill_box.winfo_exists():
+            self.lb_pill_box.configure(fg_color=t["bg_card_inner"], border_color=t["border"])
+        self.lb_subtitle.configure(
+            text=f"{cname or 'Sınıf Yok'}  •  Kalan: {rem_cnt}/{tot_cnt}",
+            text_color=t["text_secondary"],
+        )
+
+        if not self.leaderboard_records:
+            ctk.CTkLabel(
+                self.lb_scroll,
+                text="Henüz yarışma kaydı yok.",
+                font=font(11),
+                text_color=t["text_muted"],
+                justify="center",
+            ).pack(pady=32)
+            return
+
+        medal_colors = {
+            0: ("#f59e0b", "#111111"),  # Altın
+            1: ("#94a3b8", "#111111"),  # Gümüş
+            2: ("#d97706", "#ffffff"),  # Bronz
+        }
+
+        for idx, rec in enumerate(self.leaderboard_records):
+            is_top = idx == 0
+            row_card = ctk.CTkFrame(
+                self.lb_scroll,
+                fg_color=t["bg_card_inner"],
+                corner_radius=10,
+                border_width=1.5 if is_top else 1,
+                border_color=t["accent"] if is_top else t["border"],
+            )
+            row_card.pack(fill="x", pady=3)
+
+            inner = ctk.CTkFrame(row_card, fg_color="transparent")
+            inner.pack(fill="x", padx=8, pady=6)
+
+            r_bg, r_fg = medal_colors.get(idx, (t["bg_card"], t["text_secondary"]))
+            rank_lbl = ctk.CTkLabel(
+                inner,
+                text=str(idx + 1),
+                width=26,
+                height=26,
+                corner_radius=6,
+                fg_color=r_bg,
+                text_color=r_fg,
+                font=mono_font(12, bold=True),
+            )
+            rank_lbl.pack(side="left", padx=(0, 6))
+
+            av_cv = tk.Canvas(inner, width=36, height=36, bg=t["bg_card_inner"], highlightthickness=0)
+            av_cv.pack(side="left", padx=(0, 8))
+            draw_profile_avatar(av_cv, 18, 18, 16, rec.get("avatar", AVATAR_PROFILES[0]), accent_color=t["accent"])
+
+            name_col = ctk.CTkFrame(inner, fg_color="transparent")
+            name_col.pack(side="left", fill="x", expand=True)
+
+            ctk.CTkLabel(
+                name_col,
+                text=rec["student"],
+                font=font(12, bold=True),
+                text_color=t["text_primary"],
+                anchor="w",
+            ).pack(anchor="w")
+
+            ctk.CTkLabel(
+                name_col,
+                text=f"D: {rec['correct']}  Y: {rec['wrong']}",
+                font=mono_font(10),
+                text_color=t["text_secondary"],
+                anchor="w",
+            ).pack(anchor="w")
+
+            score_val = rec["score"]
+            score_color = t["danger"] if score_val < 0 else (t["accent"] if is_top else t["text_primary"])
+            ctk.CTkLabel(
+                inner,
+                text=f"{score_val}",
+                font=mono_font(16, bold=True),
+                text_color=score_color,
+            ).pack(side="right", padx=(4, 2))
+
+    def _reset_leaderboard_and_cycle(self):
+        cname = self.dm.get_active_class()
+        if messagebox.askyesno("Sıfırla", "Liderlik tablosu ve öğrenci kura sırası sıfırlansın mı?"):
+            self.leaderboard_records.clear()
+            if cname:
+                self.dm.reset_vocab_competed(cname)
+            self._render_leaderboard()
+            if self.current_stage == "setup":
+                self._show_setup_stage()
+            self.sound.play_tick()
+
+    def _stop_timers(self):
+        self.is_running = False
+        for attr in ("_timer_id", "_after_next_q"):
+            tid = getattr(self, attr, None)
+            if tid:
+                try:
+                    self.after_cancel(tid)
+                except Exception:
+                    pass
+                setattr(self, attr, None)
 
     def _get_custom_words_btn_text(self):
         cnt = len(self.dm.get_custom_vocabulary())
-        return f"📝 Kelime Ekle ({cnt})" if cnt > 0 else "📝 Kelime Ekle"
+        return f"Özel Kelime ({cnt})" if cnt > 0 else "Özel Kelime"
 
-    def _build_question_deck(self):
-        """
-        Öğretmenin eklediği özel kelimeler ile varsayılan müfredat kelimelerini birleştirir.
-        Öğretmenin eklediği her kelimenin yanlış 3 şıkkını (çeldiricileri) diğer kelimelerin
-        doğru şıklarından otomatik ve rastgele olarak atar.
-        """
-        custom_raw = self.dm.get_custom_vocabulary()
-        only_custom = bool(self.dm.get_setting("vocab_only_custom", False))
+    def refresh_class_and_students(self):
+        self._render_leaderboard()
+        if self.current_stage == "setup":
+            self._show_setup_stage()
 
-        custom_meanings = []
-        for item in custom_raw:
-            m = item.get("correct", "").strip()
-            if m and m not in custom_meanings:
-                custom_meanings.append(m)
+    def apply_theme(self):
+        try:
+            super().apply_theme()
+            self._render_leaderboard()
+            if self.current_stage == "setup":
+                self._show_setup_stage()
+            elif self.current_stage == "avatar":
+                self._show_avatar_stage()
+        except Exception:
+            pass
 
-        default_meanings = []
-        for q in B1_VOCABULARY:
-            m = q["options"][0].strip()
-            if m and m not in default_meanings:
-                default_meanings.append(m)
-
-        custom_questions = []
-        for item in custom_raw:
-            w = item.get("word", "").strip()
-            c = item.get("correct", "").strip()
-            if not w or not c:
-                continue
-
-            # Önce öğretmenin eklediği diğer kelimelerin doğru şıklarından yanlış şık seç
-            pool_primary = [m for m in custom_meanings if m.lower() != c.lower()]
-            if len(pool_primary) >= 3:
-                distractors = random.sample(pool_primary, 3)
-            else:
-                distractors = list(pool_primary)
-                used_lower = {c.lower()} | {d.lower() for d in distractors}
-                pool_fallback = [m for m in default_meanings if m.lower() not in used_lower]
-                need = 3 - len(distractors)
-                if len(pool_fallback) >= need:
-                    distractors.extend(random.sample(pool_fallback, need))
-                else:
-                    distractors.extend(pool_fallback)
-                    while len(distractors) < 3:
-                        distractors.append(f"Seçenek {len(distractors) + 1}")
-
-            custom_questions.append({
-                "word": w,
-                "type": "Öğretmen Kelimesi",
-                "options": [c, distractors[0], distractors[1], distractors[2]],
-            })
-
-        if custom_questions and only_custom:
-            deck = list(custom_questions)
-        else:
-            deck = list(custom_questions) + list(B1_VOCABULARY)
-
-        random.shuffle(deck)
-        return deck
-
+    # =========================================================================
+    # ÖĞRETMEN ÖZEL KELİME HAVUZU MODALI
+    # =========================================================================
     def _open_custom_words_modal(self):
         t = self.tm.get_theme()
         modal = ctk.CTkToplevel(self)
-        modal.title("Öğretmen Kelime Havuzu - Kelime Ekle & Yönet")
-        modal.geometry("560x580")
-        modal.minsize(500, 500)
+        modal.title("Özel Kelime Havuzu")
+        modal.geometry("540x540")
+        modal.minsize(480, 460)
         modal.transient(self.winfo_toplevel())
         modal.grab_set()
         try:
@@ -623,36 +1379,19 @@ class VocabularyGameFrame(ThemedMixin, ctk.CTkFrame):
         except Exception:
             pass
 
-        # Başlık ve açıklama
-        head_card = self.styled(ctk.CTkFrame(modal, corner_radius=10, border_width=1), CARD)
-        head_card.pack(fill="x", padx=12, pady=(12, 6))
-
-        self.styled(
-            ctk.CTkLabel(head_card, text="📝 Kendi Kelimelerinizi Ekleyin", font=font(14, bold=True)), TEXT_PRIMARY
-        ).pack(anchor="w", padx=12, pady=(8, 2))
-        self.styled(
-            ctk.CTkLabel(
-                head_card,
-                text="Kelimeyi ve doğru anlamını yazınız. Yanlış 3 şık diğer kelimelerden rastgele otomatik atanır.",
-                font=font(11),
-            ),
-            TEXT_SECONDARY,
-        ).pack(anchor="w", padx=12, pady=(0, 8))
-
-        # Hızlı Tekli Kelime Ekleme Alanı
         add_card = self.styled(ctk.CTkFrame(modal, corner_radius=10, border_width=1), CARD)
-        add_card.pack(fill="x", padx=12, pady=(0, 6))
+        add_card.pack(fill="x", padx=12, pady=(12, 6))
 
         inputs_row = ctk.CTkFrame(add_card, fg_color="transparent")
         inputs_row.pack(fill="x", padx=10, pady=(10, 6))
 
         word_entry = self.styled(
-            ctk.CTkEntry(inputs_row, placeholder_text="Kelime (Örn: Accomplish)", height=34, font=font(12)), ENTRY
+            ctk.CTkEntry(inputs_row, placeholder_text="İngilizce Kelime (Örn: Utilize)", height=34, font=font(12)), ENTRY
         )
         word_entry.pack(side="left", fill="x", expand=True, padx=(0, 6))
 
         correct_entry = self.styled(
-            ctk.CTkEntry(inputs_row, placeholder_text="Doğru Şık (Örn: Başarmak)", height=34, font=font(12)), ENTRY
+            ctk.CTkEntry(inputs_row, placeholder_text="Türkçe Karşılığı (Örn: Yararlanmak)", height=34, font=font(12)), ENTRY
         )
         correct_entry.pack(side="left", fill="x", expand=True, padx=(0, 6))
 
@@ -663,7 +1402,6 @@ class VocabularyGameFrame(ThemedMixin, ctk.CTkFrame):
         status_lbl = self.styled(ctk.CTkLabel(add_card, text="", font=font(11, bold=True)), TEXT_ACCENT)
         status_lbl.pack(anchor="w", padx=12, pady=(0, 6))
 
-        # Sadece kendi kelimelerimi sor seçeneği
         opt_row = ctk.CTkFrame(modal, fg_color="transparent")
         opt_row.pack(fill="x", padx=14, pady=(0, 6))
 
@@ -673,22 +1411,20 @@ class VocabularyGameFrame(ThemedMixin, ctk.CTkFrame):
             self.dm.set_setting("vocab_only_custom", bool(only_custom_var.get()))
             self.sound.play_tick()
 
-        only_cb = ctk.CTkCheckBox(
+        ctk.CTkCheckBox(
             opt_row,
-            text="Yarışmada sadece kendi eklediğim kelimeleri sor",
+            text="Sadece eklediğim kelimeleri sor",
             variable=only_custom_var,
             command=on_toggle_only_custom,
             font=font(11, bold=True),
             text_color=t["text_primary"],
             fg_color=t["accent"],
             hover_color=t["accent_hover"],
-        )
-        only_cb.pack(side="left")
+        ).pack(side="left")
 
-        count_lbl = self.styled(ctk.CTkLabel(opt_row, text="0 Kelime", font=font(11, bold=True)), TEXT_ACCENT)
+        count_lbl = self.styled(ctk.CTkLabel(opt_row, text="0 Kelime", font=mono_font(11, bold=True)), TEXT_ACCENT)
         count_lbl.pack(side="right")
 
-        # Eklenen Kelimeler Listesi
         list_scroll = self.styled(ctk.CTkScrollableFrame(modal, corner_radius=10), fg_color="bg_card")
         list_scroll.pack(fill="both", expand=True, padx=12, pady=(0, 8))
 
@@ -696,16 +1432,16 @@ class VocabularyGameFrame(ThemedMixin, ctk.CTkFrame):
             for ch in list_scroll.winfo_children():
                 ch.destroy()
             words = self.dm.get_custom_vocabulary()
-            count_lbl.configure(text=f"Eklenen: {len(words)} Kelime")
-            self.btn_custom_words.configure(text=self._get_custom_words_btn_text())
+            count_lbl.configure(text=f"{len(words)} Kelime")
+            if self.current_stage == "setup":
+                self._show_setup_stage()
 
             if not words:
                 ctk.CTkLabel(
                     list_scroll,
-                    text="Henüz özel kelime eklenmedi.\nYukarıdan kelime ve doğru şıkkı yazıp '+ Ekle' butonuna basınız.",
+                    text="Henüz özel kelime eklenmedi.",
                     font=font(11),
                     text_color=t["text_secondary"],
-                    justify="center",
                 ).pack(pady=36)
                 return
 
@@ -716,30 +1452,17 @@ class VocabularyGameFrame(ThemedMixin, ctk.CTkFrame):
                 row.pack(fill="x", padx=6, pady=2.5)
 
                 ctk.CTkLabel(
-                    row,
-                    text=f"{len(words) - idx}. {w_text}",
-                    font=font(12, bold=True),
-                    text_color=t["text_primary"],
-                    anchor="w",
+                    row, text=f"{len(words) - idx}. {w_text}", font=font(12, bold=True),
+                    text_color=t["text_primary"], anchor="w",
                 ).pack(side="left", padx=(10, 6), pady=6)
 
                 ctk.CTkLabel(
-                    row,
-                    text=f"→  {c_text}",
-                    font=font(11),
-                    text_color=t["accent"],
-                    anchor="w",
+                    row, text=f"→  {c_text}", font=font(11), text_color=t["accent"], anchor="w",
                 ).pack(side="left", fill="x", expand=True, padx=4, pady=6)
 
                 ctk.CTkButton(
-                    row,
-                    text="Sil",
-                    width=48,
-                    height=24,
-                    corner_radius=5,
-                    font=font(10, bold=True),
-                    **resolve(BTN_DANGER_SOFT, t),
-                    command=lambda target_w=w_text: on_delete_word(target_w),
+                    row, text="Sil", width=48, height=24, corner_radius=5, font=font(10, bold=True),
+                    **resolve(BTN_DANGER_SOFT, t), command=lambda target_w=w_text: on_delete_word(target_w),
                 ).pack(side="right", padx=8, pady=5)
 
         def on_add_single(_event=None):
@@ -747,424 +1470,34 @@ class VocabularyGameFrame(ThemedMixin, ctk.CTkFrame):
             c_val = correct_entry.get().strip()
             ok, msg = self.dm.add_custom_word(w_val, c_val)
             if not ok:
-                status_lbl.configure(text=f"⚠️ {msg}", text_color=t["danger"])
+                status_lbl.configure(text=msg, text_color=t["danger"])
                 return
             word_entry.delete(0, "end")
             correct_entry.delete(0, "end")
             word_entry.focus_set()
-            # İlk kez kelime ekleniyorsa otomatik olarak kendi kelimelerini sorma seçeneğini aktif et
-            if len(self.dm.get_custom_vocabulary()) == 1 and not only_custom_var.get():
-                only_custom_var.set(True)
-                self.dm.set_setting("vocab_only_custom", True)
-            status_lbl.configure(text=f"✅ {msg}", text_color=t["success"])
+            status_lbl.configure(text=msg, text_color=t["success"])
             self.sound.play_tick()
             refresh_words_list()
 
         def on_delete_word(target_w):
             self.dm.remove_custom_word(target_w)
-            if not self.dm.get_custom_vocabulary() and only_custom_var.get():
-                only_custom_var.set(False)
-                self.dm.set_setting("vocab_only_custom", False)
             self.sound.play_tick()
             refresh_words_list()
 
-        def on_clear_all():
-            if not self.dm.get_custom_vocabulary():
-                return
-            if messagebox.askyesno("Onay", "Eklediğiniz tüm özel kelimeler silinsin mi?", parent=modal):
-                self.dm.clear_custom_vocabulary()
-                only_custom_var.set(False)
-                self.dm.set_setting("vocab_only_custom", False)
-                status_lbl.configure(text="Tüm özel kelimeler temizlendi.", text_color=t["text_secondary"])
-                self.sound.play_tick()
-                refresh_words_list()
-
-        def open_bulk_paste():
-            b_win = ctk.CTkToplevel(modal)
-            b_win.title("Toplu Kelime Ekle")
-            b_win.geometry("460x380")
-            b_win.transient(modal)
-            b_win.grab_set()
-            try:
-                b_win.configure(fg_color=t["bg_main"])
-            except Exception:
-                pass
-            ctk.CTkLabel(
-                b_win,
-                text="Her satıra 'Kelime - Doğru Şık' formatında yazın veya yapıştırın:",
-                font=font(11, bold=True),
-                text_color=t["text_primary"],
-            ).pack(anchor="w", padx=12, pady=(10, 4))
-            tb = self.styled(ctk.CTkTextbox(b_win, font=font(11)), TEXTBOX)
-            tb.pack(fill="both", expand=True, padx=12, pady=4)
-            tb.bind("<Control-v>", lambda _e: paste_into_widget(tb))
-            tb.bind("<Control-V>", lambda _e: paste_into_widget(tb))
-
-            def do_bulk():
-                raw = tb.get("1.0", "end")
-                added = self.dm.add_bulk_custom_words(raw)
-                if added > 0:
-                    only_custom_var.set(True)
-                    self.dm.set_setting("vocab_only_custom", True)
-                    status_lbl.configure(text=f"✅ {added} kelime toplu olarak eklendi.", text_color=t["success"])
-                    self.sound.play_reveal()
-                    refresh_words_list()
-                    b_win.destroy()
-                else:
-                    messagebox.showinfo(
-                        "Bilgi",
-                        "Geçerli satır bulunamadı. Örnek format:\nAccomplish - Başarmak\nGenerous - Cömert",
-                        parent=b_win,
-                    )
-
-            ctk.CTkButton(
-                b_win, text="✔️ Kelimeleri Aktar", height=36, font=font(12, bold=True),
-                **resolve(BTN_ACCENT, t), command=do_bulk,
-            ).pack(fill="x", padx=12, pady=(4, 12))
-
-        add_btn = self.styled(
-            ctk.CTkButton(inputs_row, text="+ Ekle", width=78, height=34, font=font(12, bold=True), command=on_add_single),
-            BTN_ACCENT,
-        )
-        add_btn.pack(side="left")
+        ctk.CTkButton(
+            inputs_row, text="Ekle", width=72, height=34, font=font(12, bold=True),
+            **resolve(BTN_ACCENT, t), command=on_add_single,
+        ).pack(side="left")
 
         word_entry.bind("<Return>", lambda _e: correct_entry.focus_set())
         correct_entry.bind("<Return>", on_add_single)
 
-        # Alt Buton Çubuğu
         bottom_bar = ctk.CTkFrame(modal, fg_color="transparent")
         bottom_bar.pack(fill="x", padx=12, pady=(0, 12))
 
         ctk.CTkButton(
-            bottom_bar, text="📋 Toplu Yapıştır", width=124, height=34, font=font(11, bold=True),
-            border_width=1, **resolve(BTN_INNER, t), command=open_bulk_paste,
-        ).pack(side="left", padx=(0, 6))
-
-        ctk.CTkButton(
-            bottom_bar, text="🗑️ Tümünü Sil", width=110, height=34, font=font(11, bold=True),
-            **resolve(BTN_DANGER_SOFT, t), command=on_clear_all,
-        ).pack(side="left")
-
-        ctk.CTkButton(
-            bottom_bar, text="Tamam / Kapat", width=130, height=34, font=font(11, bold=True),
+            bottom_bar, text="Kapat", width=110, height=34, font=font(11, bold=True),
             **resolve(BTN_ACCENT, t), command=modal.destroy,
         ).pack(side="right")
 
         refresh_words_list()
-        word_entry.focus_set()
-
-    def _toggle_game_round(self):
-        if self.is_running:
-            self._finish_round()
-        else:
-            self._start_round()
-
-    def _start_round(self):
-        if not self.active_student or self.active_student in PLACEHOLDER_STUDENTS or "Tüm Sınıf Yarıştı" in self.active_student:
-            self._pick_single_kura()
-            if not self.active_student or self.active_student in PLACEHOLDER_STUDENTS:
-                messagebox.showinfo("Uyarı", "Lütfen yarışacak öğrenciyi seçiniz.")
-                return
-
-        t = self.tm.get_theme()
-        self.correct_count = 0
-        self.wrong_count = 0
-        self.streak = 0
-        self.round_score = 0
-        self.time_left = self.selected_duration
-        self.is_running = True
-        self.answering_locked = False
-
-        self.deck = self._build_question_deck()
-
-        self._set_controls_state("disabled")
-        self.start_btn.configure(text="⏹️ Turu Bitir", **resolve(BTN_DANGER, t))
-
-        total_in_queue = len(self.contestant_queue) or 1
-        curr_num = (self.queue_index + 1) if self.contestant_queue else 1
-        self.active_contestant_lbl.configure(text=f"🟢 Yarışıyor: {self.active_student} ({curr_num}/{total_in_queue})")
-
-        self._update_live_score_display()
-        self.timer_display_lbl.configure(text=f"⏱️ 00:{self.time_left:02d}", text_color=t["accent"])
-        self.time_progress.configure(progress_color=t["accent"])
-        self.time_progress.set(1.0)
-        self.sound.play_reveal()
-
-        self.next_question()
-        if self._timer_id:
-            self.after_cancel(self._timer_id)
-        self._timer_id = self.after(1000, self._timer_tick)
-
-    def _timer_tick(self):
-        if not self.is_running:
-            return
-
-        self.time_left -= 1
-        t = self.tm.get_theme()
-        self.timer_display_lbl.configure(text=f"⏱️ 00:{self.time_left:02d}")
-        self.time_progress.set(max(0.0, self.time_left / float(self.selected_duration)))
-
-        if self.time_left <= 5:
-            self.timer_display_lbl.configure(text_color=t["danger"])
-            self.time_progress.configure(progress_color=t["danger"])
-            self.sound.play_tick()
-        elif self.time_left <= 15:
-            self.timer_display_lbl.configure(text_color="#f59e0b")
-            self.time_progress.configure(progress_color="#f59e0b")
-
-        if self.time_left <= 0:
-            self._finish_round()
-        else:
-            self._timer_id = self.after(1000, self._timer_tick)
-
-    def next_question(self):
-        if not self.is_running:
-            return
-
-        self.answering_locked = False
-        t = self.tm.get_theme()
-
-        if not self.deck:
-            self.deck = self._build_question_deck()
-
-        self.current_q = self.deck.pop()
-        self.word_label.configure(text=self.current_q["word"], text_color=t["text_primary"])
-        self.type_label.configure(text=f"[ {self.current_q['type']} ]", text_color=t["text_secondary"])
-        self.feedback_label.configure(text="")
-
-        self.current_correct = self.current_q["options"][0]
-        opts = list(self.current_q["options"])
-        random.shuffle(opts)
-        self.shuffled_options = opts
-
-        btn_style = resolve(BTN_CARD, t)
-        for idx, btn in enumerate(self.option_buttons):
-            btn.configure(text=f"{OPTION_LABELS[idx]}  {opts[idx]}", state="normal", **btn_style)
-
-    def _on_option_clicked(self, chosen_idx):
-        if not self.is_running or self.answering_locked:
-            return
-
-        self.answering_locked = True
-        t = self.tm.get_theme()
-        chosen_text = self.shuffled_options[chosen_idx]
-        correct_text = self.current_correct
-
-        if chosen_text == correct_text:
-            self.correct_count += 1
-            self.streak += 1
-            streak_bonus = 2 if self.streak >= 3 else 0
-            gained = 10 + streak_bonus
-            self.round_score += gained
-
-            self.option_buttons[chosen_idx].configure(**resolve(BTN_SUCCESS, t))
-            self.feedback_label.configure(text=f"✅ Doğru! (+{gained})", text_color=t["success"])
-            self.sound.play_reveal()
-        else:
-            self.wrong_count += 1
-            self.streak = 0
-            self.round_score -= 5
-
-            self.option_buttons[chosen_idx].configure(**resolve(BTN_DANGER, t))
-            for idx, opt in enumerate(self.shuffled_options):
-                if opt == correct_text:
-                    self.option_buttons[idx].configure(**resolve(BTN_SUCCESS, t))
-
-            self.feedback_label.configure(
-                text=f"❌ Yanlış! (-5 Puan)  Doğru Cevap: {correct_text}", text_color=t["danger"]
-            )
-            if hasattr(self.sound, "play_error"):
-                self.sound.play_error()
-            else:
-                self.sound.play_tick()
-
-        self._update_live_score_display()
-
-        if self._after_next_q:
-            self.after_cancel(self._after_next_q)
-        self._after_next_q = self.after(350, self.next_question)
-
-    def _update_live_score_display(self):
-        t = self.tm.get_theme()
-        streak_str = f" 🔥 {self.streak}" if self.streak > 1 else ""
-        score_color = (
-            t["danger"] if self.round_score < 0 else (t["success"] if self.round_score > 0 else t["text_primary"])
-        )
-        self.live_score_lbl.configure(
-            text=f"✅ {self.correct_count}   ❌ {self.wrong_count}{streak_str}   ⭐ {self.round_score} P",
-            text_color=score_color,
-        )
-
-    # =========================================================================
-    # TUR BİTİMİ & KURA DÖNGÜSÜNE İŞLEME
-    # =========================================================================
-    def _finish_round(self, early_stop=False):
-        if not self.is_running:
-            return
-
-        self.is_running = False
-        for attr in ("_timer_id", "_after_next_q"):
-            tid = getattr(self, attr)
-            if tid:
-                self.after_cancel(tid)
-                setattr(self, attr, None)
-
-        t = self.tm.get_theme()
-        finished_student = self.active_student
-        cname = self.dm.get_active_class()
-
-        for btn in self.option_buttons:
-            btn.configure(state="disabled")
-        self._set_controls_state("normal")
-        self.sound.play_timer_alarm()
-
-        self._mark_student_competed(finished_student, cname)
-
-        self.leaderboard_records.append({
-            "student": finished_student,
-            "score": self.round_score,
-            "correct": self.correct_count,
-            "wrong": self.wrong_count,
-            "duration": self.selected_duration,
-            "time_str": datetime.now().strftime("%H:%M"),
-        })
-        self.leaderboard_records.sort(key=lambda r: (r["score"], r["correct"], -r["wrong"]), reverse=True)
-        self._render_leaderboard()
-
-        has_next = bool(self.contestant_queue and self.queue_index + 1 < len(self.contestant_queue))
-        if has_next:
-            self.queue_index += 1
-            self.active_student = self.contestant_queue[self.queue_index]
-            self.student_menu.set(self.active_student)
-
-        self._update_queue_display()
-        remaining_in_class = self._get_remaining_uncompeted_students(cname)
-        score_sign = "+" if self.round_score > 0 else ""
-
-        if has_next:
-            next_student = self.active_student
-            self.word_label.configure(
-                text=f"Süre Doldu • Skor: {score_sign}{self.round_score}",
-                text_color=t["danger"] if self.round_score < 0 else t["accent"],
-            )
-            self.type_label.configure(
-                text=f"{finished_student} tamamladı. (Doğru: {self.correct_count}, Yanlış: {self.wrong_count})\n"
-                f"Sıradaki: {next_student}"
-            )
-            self.start_btn.configure(text=f"{next_student} İçin Başlat", **resolve(BTN_SUCCESS, t))
-            self.active_contestant_lbl.configure(
-                text=f"Sıradaki: {next_student} ({self.queue_index + 1}/{len(self.contestant_queue)})"
-            )
-        else:
-            top = self.leaderboard_records[0]
-            self.word_label.configure(text="TUR TAMAMLANDI", text_color=t["success"])
-            if not remaining_in_class:
-                self.type_label.configure(
-                    text=f"Tüm öğrenciler tamamladı. Lider: {top['student']} ({top['score']} Puan)\n"
-                    f"Yeni tur için 'Listeyi Sıfırla' butonuna tıklayabilirsiniz."
-                )
-            else:
-                self.type_label.configure(
-                    text=f"{finished_student}: {score_sign}{self.round_score} Puan "
-                    f"(Doğru: {self.correct_count}, Yanlış: {self.wrong_count}) • Kalan: {len(remaining_in_class)} Kişi"
-                )
-
-            self.start_btn.configure(text="Yeni Tur Başlat", **resolve(BTN_SUCCESS, t))
-            self.active_contestant_lbl.configure(text=f"Tamamlandı: {finished_student}")
-            self.sound.play_complete_fanfare()
-
-            if remaining_in_class:
-                self.active_student = remaining_in_class[0]
-                self.student_menu.set(self.active_student)
-
-    # =========================================================================
-    # PUAN TABLOSU (LEADERBOARD)
-    # =========================================================================
-    def _render_leaderboard(self):
-        for child in self.lb_scroll.winfo_children():
-            child.destroy()
-
-        t = self.tm.get_theme()
-        cname = self.dm.get_active_class()
-        self.lb_subtitle.configure(text=f"Sınıf: {cname or 'Yok'} • {len(self.leaderboard_records)} Kayıt")
-
-        if not self.leaderboard_records:
-            ctk.CTkLabel(
-                self.lb_scroll, text="Henüz yarışma kaydı bulunmuyor.", font=font(11),
-                text_color=t["text_muted"], justify="center",
-            ).pack(pady=28)
-            return
-
-        for idx, rec in enumerate(self.leaderboard_records):
-            is_top = idx == 0
-            row_card = ctk.CTkFrame(
-                self.lb_scroll,
-                fg_color=t["bg_card_inner"],
-                corner_radius=8,
-                border_width=1,
-                border_color=t["accent"] if is_top else t["border"],
-            )
-            row_card.pack(fill="x", pady=3)
-
-            inner = ctk.CTkFrame(row_card, fg_color="transparent")
-            inner.pack(fill="x", padx=8, pady=6)
-
-            ctk.CTkLabel(
-                inner,
-                text=f"{idx + 1}. {rec['student']}",
-                font=font(12, bold=(idx < 3)),
-                text_color=t["accent"] if is_top else t["text_primary"],
-                anchor="w",
-            ).pack(side="left", fill="x", expand=True)
-
-            score_val = rec["score"]
-            score_color = t["danger"] if score_val < 0 else (t["success"] if is_top else t["text_primary"])
-            ctk.CTkLabel(
-                inner, text=f"{'+' if score_val > 0 else ''}{score_val} P", font=font(12, bold=True),
-                text_color=score_color,
-            ).pack(side="right")
-
-            ctk.CTkLabel(
-                row_card,
-                text=f"Doğru: {rec['correct']}   Yanlış: {rec['wrong']}   Süre: {rec['duration']} sn",
-                font=font(10),
-                text_color=t["text_secondary"],
-                anchor="w",
-            ).pack(fill="x", padx=10, pady=(0, 4))
-
-    def _reset_leaderboard(self):
-        if self.leaderboard_records and messagebox.askyesno("Onay", "Puan tablosundaki tüm dereceler sıfırlansın mı?"):
-            self.leaderboard_records.clear()
-            self._render_leaderboard()
-            self.sound.play_tick()
-
-    # =========================================================================
-    # TEMA UYGULAMA
-    # =========================================================================
-    def apply_theme(self):
-        t = self.tm.get_theme()
-        try:
-            super().apply_theme()
-
-            if self.is_running:
-                self.start_btn.configure(**resolve(BTN_DANGER, t))
-            if self.time_left > 15:
-                self.timer_display_lbl.configure(text_color=t["accent"])
-                self.time_progress.configure(progress_color=t["accent"])
-
-            if not self.answering_locked and self.is_running:
-                btn_style = resolve(BTN_CARD, t)
-                for btn in self.option_buttons:
-                    btn.configure(**btn_style)
-            elif not self.is_running:
-                for btn in self.option_buttons:
-                    btn.configure(
-                        fg_color=t["bg_card"],
-                        hover_color=t["bg_card"],
-                        text_color=t["text_secondary"],
-                        border_color=t["border"],
-                    )
-
-            self._render_leaderboard()
-        except Exception:
-            pass

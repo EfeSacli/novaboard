@@ -29,7 +29,7 @@ def get_resource_path(relative_path):
 MONO_FAMILY = "Consolas" if sys.platform == "win32" else "DejaVu Sans Mono"
 
 
-def font(size, bold=False, family="Segoe UI", **kwargs):
+def font(size, bold=False, family="Inter", **kwargs):
     return ctk.CTkFont(family=family, size=size, weight="bold" if bold else "normal", **kwargs)
 
 
@@ -220,14 +220,14 @@ def attach_context_menu(widget, theme_manager=None):
 
         menu = tk.Menu(
             inner, tearoff=0, bg=bg, fg=fg, activebackground=abg, activeforeground=afg,
-            font=("Segoe UI", 10), relief="flat", bd=1,
+            font=("Inter", 10), relief="flat", bd=1,
         )
-        menu.add_command(label="📋  Yapıştır", command=lambda: paste_into_widget(widget))
-        menu.add_command(label="📄  Kopyala", command=_copy)
-        menu.add_command(label="✂️  Kes", command=_cut)
+        menu.add_command(label="Yapıştır", command=lambda: paste_into_widget(widget))
+        menu.add_command(label="Kopyala", command=_copy)
+        menu.add_command(label="Kes", command=_cut)
         menu.add_separator()
-        menu.add_command(label="☑️  Tümünü Seç", command=_select_all)
-        menu.add_command(label="🗑️  Temizle", command=_clear_all)
+        menu.add_command(label="Tümünü Seç", command=_select_all)
+        menu.add_command(label="Temizle", command=_clear_all)
         try:
             menu.tk_popup(event.x_root, event.y_root)
         finally:

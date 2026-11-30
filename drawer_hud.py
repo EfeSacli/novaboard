@@ -65,11 +65,36 @@ class DrawerHUD(ThemedMixin, ctk.CTkToplevel):
         self.apply_theme()
         self.tm.register_callback(self.apply_theme)
         self.after(50, self._ensure_topmost_lock)
+        self._start_topmost_watchdog()
+
+    def _force_win32_topmost(self):
+        if sys.platform == "win32":
+            try:
+                user32 = ctypes.windll.user32
+                hwnd = user32.GetAncestor(self.winfo_id(), 2)
+                if not hwnd:
+                    hwnd = self.winfo_id()
+                # HWND_TOPMOST = -1, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW = 0x0053
+                user32.SetWindowPos(hwnd, -1, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010)
+            except Exception:
+                pass
+
+    def _start_topmost_watchdog(self):
+        if not self.winfo_exists():
+            return
+        try:
+            if self.state() != "withdrawn":
+                self._ensure_topmost_lock()
+        except Exception:
+            pass
+        self.after(450, self._start_topmost_watchdog)
 
     def _ensure_topmost_lock(self):
         try:
-            self.attributes("-topmost", True)
-            self.lift()
+            if self.state() != "withdrawn":
+                self.attributes("-topmost", True)
+                self.lift()
+                self._force_win32_topmost()
         except Exception:
             pass
 

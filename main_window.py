@@ -17,8 +17,8 @@ from ui_kit import (
 
 # Öğrenci durum rozeti (Sırada / Seçildi / Muaf) renk ve etiket tablosu
 STATUS_BADGE = {
-    "picked": ("Soru Yöneltildi", "badge_picked_bg", "badge_picked_text"),
-    "exempt": ("Muaf (Devamsız)", "badge_exempt_bg", "badge_exempt_text"),
+    "picked": ("Söz Aldı", "badge_picked_bg", "badge_picked_text"),
+    "exempt": ("Devamsız", "badge_exempt_bg", "badge_exempt_text"),
     "remaining": ("Sırada", "badge_remaining_bg", "badge_remaining_text"),
 }
 
@@ -40,7 +40,7 @@ class MainWindow(ThemedMixin, ctk.CTk):
         self.on_launch_corner_mode = on_launch_corner_mode
         self.on_launch_screen_pen = on_launch_screen_pen
 
-        self.title("Novaboard - Akıllı Tahta Eğitim Yönetim Sistemi")
+        self.title("Novaboard")
         set_window_icon(self, default=True)
 
         screen_w, screen_h = self.winfo_screenwidth(), self.winfo_screenheight()
@@ -81,17 +81,17 @@ class MainWindow(ThemedMixin, ctk.CTk):
         self.sidebar_frame.grid_rowconfigure(2, weight=1)
 
         app_title = self.dm.get_setting("app_custom_title", "Novaboard") or "Novaboard"
-        app_subtitle = self.dm.get_setting("app_custom_subtitle", "Sınıf Yönetimi") or "Sınıf Yönetimi"
+        app_subtitle = self.dm.get_setting("app_custom_subtitle", "Sınıf Listesi") or "Sınıf Listesi"
 
         self.logo_label = self.styled(
-            ctk.CTkLabel(self.sidebar_frame, text=app_title, font=font(22, bold=True)), TEXT_PRIMARY
+            ctk.CTkLabel(self.sidebar_frame, text=app_title, font=font(20, bold=True)), TEXT_PRIMARY
         )
-        self.logo_label.grid(row=0, column=0, padx=16, pady=(16, 2), sticky="w")
+        self.logo_label.grid(row=0, column=0, padx=18, pady=(18, 2), sticky="w")
 
         self.subtitle_label = self.styled(
             ctk.CTkLabel(self.sidebar_frame, text=app_subtitle, font=font(11)), TEXT_SECONDARY
         )
-        self.subtitle_label.grid(row=1, column=0, padx=16, pady=(0, 12), sticky="w")
+        self.subtitle_label.grid(row=1, column=0, padx=18, pady=(0, 12), sticky="w")
 
         self.class_scroll = self.styled(
             ctk.CTkScrollableFrame(
@@ -107,21 +107,21 @@ class MainWindow(ThemedMixin, ctk.CTk):
         self.class_btns_frame.grid(row=3, column=0, padx=12, pady=6, sticky="ew")
 
         self.add_class_btn = self.styled(
-            ctk.CTkButton(self.class_btns_frame, text="Yeni Sınıf Ekle", height=30, font=font(11, bold=True),
+            ctk.CTkButton(self.class_btns_frame, text="Sınıf Ekle", height=32, font=font(11, bold=True),
                           command=self._prompt_add_class),
             BTN_ACCENT,
         )
         self.add_class_btn.pack(fill="x", pady=2)
 
         self.rename_class_btn = self.styled(
-            ctk.CTkButton(self.class_btns_frame, text="Sınıf Adını Değiştir", height=28, font=font(11), border_width=1,
+            ctk.CTkButton(self.class_btns_frame, text="Adı Değiştir", height=30, font=font(11), border_width=1,
                           command=self._prompt_rename_class),
             BTN_CARD,
         )
         self.rename_class_btn.pack(fill="x", pady=2)
 
         self.del_class_btn = self.styled(
-            ctk.CTkButton(self.class_btns_frame, text="Sınıfı Sil", height=28, font=font(11),
+            ctk.CTkButton(self.class_btns_frame, text="Sınıfı Sil", height=30, font=font(11),
                           command=self._confirm_delete_class),
             BTN_DANGER_SOFT,
         )
@@ -133,16 +133,11 @@ class MainWindow(ThemedMixin, ctk.CTk):
         self.bottom_sidebar.grid(row=4, column=0, padx=10, pady=(6, 12), sticky="ew")
 
         self.launch_corner_btn = self.styled(
-            ctk.CTkButton(self.bottom_sidebar, text="Ders Modunu Başlat", height=36, corner_radius=6,
+            ctk.CTkButton(self.bottom_sidebar, text="Ders Moduna Geç", height=36, corner_radius=6,
                           font=font(11, bold=True), command=self.launch_corner_mode),
             BTN_SUCCESS,
         )
-        self.launch_corner_btn.pack(fill="x", padx=8, pady=(8, 4))
-
-        self.launch_hint = self.styled(
-            ctk.CTkLabel(self.bottom_sidebar, text="Masaüstü öğrenci seçici ve kalemi açar", font=font(9)), TEXT_SECONDARY
-        )
-        self.launch_hint.pack(pady=(0, 6))
+        self.launch_corner_btn.pack(fill="x", padx=10, pady=10)
 
     def _setup_main_area(self):
         self.main_frame = self.styled(ctk.CTkFrame(self, corner_radius=0), fg_color="bg_main")
@@ -208,12 +203,12 @@ class MainWindow(ThemedMixin, ctk.CTk):
         self.header_frame.grid(row=0, column=0, pady=(4, 8), sticky="ew")
 
         self.current_class_title = self.styled(
-            ctk.CTkLabel(self.header_frame, text="Sınıf Seçimi Yapınız", font=font(18, bold=True)), TEXT_PRIMARY
+            ctk.CTkLabel(self.header_frame, text="Öğrenciler", font=font(18, bold=True)), TEXT_PRIMARY
         )
         self.current_class_title.pack(side="left")
 
         self.history_btn = self.styled(
-            ctk.CTkButton(self.header_frame, text="Seçim Geçmişi", height=28, font=font(11), border_width=1,
+            ctk.CTkButton(self.header_frame, text="Söz Alanlar", height=30, font=font(11), border_width=1,
                           command=self._open_history_dialog),
             BTN_CARD,
         )
@@ -223,13 +218,13 @@ class MainWindow(ThemedMixin, ctk.CTk):
         self.stats_cards_frame = ctk.CTkFrame(self.tab_roster, fg_color="transparent")
         self.stats_cards_frame.grid(row=1, column=0, pady=(0, 10), sticky="ew")
 
-        self.card_total = self._create_stat_card(self.stats_cards_frame, "Toplam Öğrenci", "text_primary")
+        self.card_total = self._create_stat_card(self.stats_cards_frame, "Mevcut", "text_primary")
         self.card_total.pack(side="left", expand=True, fill="x", padx=(0, 6))
 
-        self.card_picked = self._create_stat_card(self.stats_cards_frame, "Seçilen Öğrenci", "text_secondary")
+        self.card_picked = self._create_stat_card(self.stats_cards_frame, "Söz Alan", "text_secondary")
         self.card_picked.pack(side="left", expand=True, fill="x", padx=6)
 
-        self.card_remaining = self._create_stat_card(self.stats_cards_frame, "Kalan Öğrenci", "success")
+        self.card_remaining = self._create_stat_card(self.stats_cards_frame, "Kalan", "success")
         self.card_remaining.pack(side="left", expand=True, fill="x", padx=(6, 0))
 
         # Araç Çubuğu
@@ -317,15 +312,9 @@ class MainWindow(ThemedMixin, ctk.CTk):
         self.theme_card.pack(fill="both", expand=True, padx=4, pady=4)
 
         self.theme_main_title = self.styled(
-            ctk.CTkLabel(self.theme_card, text="Arayüz Teması", font=font(15, bold=True)), TEXT_PRIMARY
+            ctk.CTkLabel(self.theme_card, text="Temalar", font=font(15, bold=True)), TEXT_PRIMARY
         )
-        self.theme_main_title.pack(anchor="w", padx=16, pady=(16, 4))
-
-        self.theme_desc = self.styled(
-            ctk.CTkLabel(self.theme_card, text="Kullanmak istediğiniz renk temasını seçebilirsiniz.", font=font(11)),
-            TEXT_SECONDARY,
-        )
-        self.theme_desc.pack(anchor="w", padx=16, pady=(0, 16))
+        self.theme_main_title.pack(anchor="w", padx=16, pady=(16, 10))
 
         # Hazır Tema Kartları
         self.theme_swatches_frame = ctk.CTkFrame(self.theme_card, fg_color="transparent")
@@ -418,14 +407,14 @@ class MainWindow(ThemedMixin, ctk.CTk):
         self.font_family_menu = self.styled(
             ctk.CTkOptionMenu(
                 self.font_bar,
-                values=["Segoe UI", "Arial", "Roboto", "Tahoma", "Trebuchet MS", "Consolas"],
+                values=["Inter", "Segoe UI", "Arial", "Roboto", "Tahoma", "Consolas"],
                 command=self._on_font_family_changed,
                 width=140,
                 height=30,
             ),
             OPTION_MENU,
         )
-        self.font_family_menu.set(self.dm.get_setting("font_family", "Segoe UI"))
+        self.font_family_menu.set(self.dm.get_setting("font_family", "Inter"))
         self.font_family_menu.pack(side="left", padx=6, pady=10)
 
         self.font_scale_lbl = self.styled(
@@ -485,7 +474,7 @@ class MainWindow(ThemedMixin, ctk.CTk):
         self.vol_slider.pack(side="left", padx=(0, 12))
 
         self.test_sound_btn = self.styled(
-            ctk.CTkButton(vol_row, text="🔊 Sesi Test Et", width=110, height=28, font=font(11, bold=True), border_width=1,
+            ctk.CTkButton(vol_row, text="Sesi Dene", width=100, height=28, font=font(11, bold=True), border_width=1,
                           command=lambda: self.sound.play_reveal()),
             BTN_CARD,
         )
@@ -538,12 +527,12 @@ class MainWindow(ThemedMixin, ctk.CTk):
         self.badge_text_entry = self.styled(
             ctk.CTkEntry(p_row2, width=280, height=30, font=font(11)), ENTRY
         )
-        self.badge_text_entry.insert(0, self.dm.get_setting("paper_badge_text", "🎯 Sıradaki Soru Bu Öğrencimizde 🎯"))
+        self.badge_text_entry.insert(0, self.dm.get_setting("paper_badge_text", "Sıradaki Soru"))
         self.badge_text_entry.pack(side="left", padx=(0, 8))
         attach_context_menu(self.badge_text_entry, self.tm)
 
         self.save_badge_btn = self.styled(
-            ctk.CTkButton(p_row2, text="Mesajı Kaydet", width=110, height=30, font=font(11, bold=True),
+            ctk.CTkButton(p_row2, text="Kaydet", width=96, height=30, font=font(11, bold=True),
                           command=self._save_paper_badge_text),
             BTN_ACCENT,
         )
@@ -630,14 +619,14 @@ class MainWindow(ThemedMixin, ctk.CTk):
         self.pen_thick_menu.pack(side="left", padx=(0, 14))
 
         self.reset_hud_pos_btn = self.styled(
-            ctk.CTkButton(pen_row, text="📍 Panel Konumlarını Sıfırla", height=30, font=font(11, bold=True), border_width=1,
+            ctk.CTkButton(pen_row, text="Konumları Sıfırla", height=30, font=font(11, bold=True), border_width=1,
                           command=self._reset_hud_positions),
             BTN_CARD,
         )
         self.reset_hud_pos_btn.pack(side="right")
 
         # Yedekleme ve Veri Aktarımı
-        self.backup_title, self.backup_bar = self._add_settings_section("Veri Yedekleme ve Başka Tahtaya Aktarım")
+        self.backup_title, self.backup_bar = self._add_settings_section("Yedekleme")
 
         bk_row = ctk.CTkFrame(self.backup_bar, fg_color="transparent")
         bk_row.pack(fill="x", padx=14, pady=10)
@@ -645,33 +634,33 @@ class MainWindow(ThemedMixin, ctk.CTk):
         self.styled(
             ctk.CTkLabel(
                 bk_row,
-                text="Sınıflarınızı, kelimelerinizi ve ayarlarınızı tek dosyada yedekleyip başka bilgisayara/tahtaya taşıyın:",
+                text="Sınıf listelerini ve ayarları dışa aktarın veya yedekten geri yükleyin.",
                 font=font(11),
             ),
             TEXT_SECONDARY,
         ).pack(side="left")
 
         self.import_backup_btn = self.styled(
-            ctk.CTkButton(bk_row, text="📥 Yedek Yükle", width=115, height=30, font=font(11, bold=True), border_width=1,
+            ctk.CTkButton(bk_row, text="Yedek Yükle", width=110, height=30, font=font(11, bold=True), border_width=1,
                           command=self._import_data_backup),
             BTN_CARD,
         )
         self.import_backup_btn.pack(side="right", padx=(6, 0))
 
         self.export_backup_btn = self.styled(
-            ctk.CTkButton(bk_row, text="📤 Yedek Al (.json)", width=130, height=30, font=font(11, bold=True),
+            ctk.CTkButton(bk_row, text="Yedek İndir (.json)", width=130, height=30, font=font(11, bold=True),
                           command=self._export_data_backup),
             BTN_ACCENT,
         )
         self.export_backup_btn.pack(side="right")
 
         # Yeniden Başlat
-        self.restart_section_title, self.restart_bar = self._add_settings_section("Yeniden Başlat", bottom_pad=24)
+        self.restart_section_title, self.restart_bar = self._add_settings_section("Uygulama", bottom_pad=24)
 
         self.restart_hint_lbl = self.styled(
             ctk.CTkLabel(
                 self.restart_bar,
-                text="Tüm tema, özel renk, yazı tipi ve boyut ayarlarını tazelemek için programı yeniden başlatabilirsiniz.",
+                text="Yazı tipi ve ölçek değişikliklerini uygulamak için yeniden başlatın.",
                 font=font(11),
             ),
             TEXT_SECONDARY,
@@ -679,7 +668,7 @@ class MainWindow(ThemedMixin, ctk.CTk):
         self.restart_hint_lbl.pack(side="left", padx=14, pady=12)
 
         self.restart_btn = self.styled(
-            ctk.CTkButton(self.restart_bar, text="🔄 Yeniden Başlat", height=34, width=140, font=font(11, bold=True),
+            ctk.CTkButton(self.restart_bar, text="Yeniden Başlat", height=34, width=130, font=font(11, bold=True),
                           command=self._restart_app),
             BTN_ACCENT,
         )
@@ -727,20 +716,20 @@ class MainWindow(ThemedMixin, ctk.CTk):
             self.sound.set_volume(v)
 
     def _save_paper_badge_text(self):
-        txt = self.badge_text_entry.get().strip() or "🎯 Sıradaki Soru Bu Öğrencimizde 🎯"
+        txt = self.badge_text_entry.get().strip() or "Sıradaki Soru"
         self.dm.set_setting("paper_badge_text", txt)
         self.sound.play_reveal()
-        messagebox.showinfo("Kaydedildi", "Kura defteri alt mesajı güncellendi.")
+        messagebox.showinfo("Bilgi", "Değişiklikler kaydedildi.")
 
     def _save_custom_branding(self):
         t_val = self.custom_title_entry.get().strip() or "Novaboard"
-        s_val = self.custom_sub_entry.get().strip() or "Sınıf Yönetimi"
+        s_val = self.custom_sub_entry.get().strip() or "Sınıf Listesi"
         self.dm.set_setting("app_custom_title", t_val)
         self.dm.set_setting("app_custom_subtitle", s_val)
         self.logo_label.configure(text=t_val)
         self.subtitle_label.configure(text=s_val)
         self.sound.play_reveal()
-        messagebox.showinfo("Kaydedildi", "Okul ve öğretmen başlığı güncellendi.")
+        messagebox.showinfo("Bilgi", "Değişiklikler kaydedildi.")
 
     def _reset_hud_positions(self):
         self.dm.set_setting("drawer_pos_x", None)
@@ -748,7 +737,7 @@ class MainWindow(ThemedMixin, ctk.CTk):
         self.dm.set_setting("pen_pos_x", None)
         self.dm.set_setting("pen_pos_y", None)
         self.sound.play_reveal()
-        messagebox.showinfo("Sıfırlandı", "Kura çekmecesi ve akıllı tahta kalemi konumları varsayılan ekran köşelerine sıfırlandı.")
+        messagebox.showinfo("Bilgi", "Panel konumları sıfırlandı.")
 
     def _export_data_backup(self):
         from tkinter import filedialog
@@ -924,7 +913,7 @@ class MainWindow(ThemedMixin, ctk.CTk):
             widget.destroy()
 
         if not classes or not active:
-            self.current_class_title.configure(text="Novaboard Eğitim Paneli", text_color=t["text_primary"])
+            self.current_class_title.configure(text="Sınıf Listesi", text_color=t["text_primary"])
             self.card_total._val_label.configure(text="0", text_color=t["text_primary"])
             self.card_picked._val_label.configure(text="0", text_color=t["text_secondary"])
             self.card_remaining._val_label.configure(text="0", text_color=t["success"])
@@ -933,7 +922,7 @@ class MainWindow(ThemedMixin, ctk.CTk):
             self._update_telemetry_bar()
             return
 
-        self.current_class_title.configure(text=f"{active} Sınıf Listesi", text_color=t["text_primary"])
+        self.current_class_title.configure(text=f"{active}", text_color=t["text_primary"])
 
         all_students = self.dm.get_all_students(active)
         picked_set = set(self.dm.get_picked_students(active))
@@ -951,12 +940,12 @@ class MainWindow(ThemedMixin, ctk.CTk):
 
         if not filtered:
             msg = (
-                "Sınıfta henüz öğrenci kaydı yok. 'Toplu Öğrenci Ekle' butonunu kullanabilirsiniz."
+                "Bu sınıfa henüz öğrenci eklenmedi."
                 if not all_students
-                else "Arama kriterine uygun öğrenci bulunamadı."
+                else "Eşleşen öğrenci bulunamadı."
             )
             ctk.CTkLabel(
-                self.roster_scroll, text=msg, font=mono_font(11), text_color=t["text_secondary"], justify="center"
+                self.roster_scroll, text=msg, font=font(12), text_color=t["text_secondary"], justify="center"
             ).pack(pady=35)
             self._last_op_latency_ms = (time.perf_counter() - t0) * 1000.0
             self._update_telemetry_bar()
@@ -971,19 +960,16 @@ class MainWindow(ThemedMixin, ctk.CTk):
 
     def _render_empty_welcome(self, t):
         welcome_frame = ctk.CTkFrame(self.roster_scroll, fg_color="transparent")
-        welcome_frame.pack(expand=True, fill="both", pady=40)
+        welcome_frame.pack(expand=True, fill="both", pady=44)
 
         ctk.CTkLabel(
-            welcome_frame, text="Yeni Sınıf Tanımlayarak Başlayınız", font=font(15, bold=True),
+            welcome_frame, text="Henüz sınıf eklenmedi.", font=font(15, bold=True),
             text_color=t["text_primary"],
         ).pack(pady=(10, 6))
 
         ctk.CTkLabel(
             welcome_frame,
-            text=(
-                "Sol paneldeki 'Yeni Sınıf Tanımla' butonuna basarak ilk sınıfınızı oluşturabilir,\n"
-                "ardından e-Okul veya Excel üzerinden öğrenci listenizi aktarabilirsiniz."
-            ),
+            text="Sol menüden sınıf ekleyip e-Okul veya Excel listenizi yapıştırabilirsiniz.",
             font=font(12),
             text_color=t["text_secondary"],
             justify="center",
@@ -991,7 +977,7 @@ class MainWindow(ThemedMixin, ctk.CTk):
 
         ctk.CTkButton(
             welcome_frame,
-            text="İlk Sınıfınızı Tanımlayın",
+            text="Sınıf Ekle",
             height=36,
             font=font(11, bold=True),
             fg_color=t["accent"],
@@ -1006,19 +992,19 @@ class MainWindow(ThemedMixin, ctk.CTk):
         badge_text, bg_key, tc_key = STATUS_BADGE.get(status, STATUS_BADGE["remaining"])
 
         row = ctk.CTkFrame(
-            self.roster_scroll, fg_color=t["bg_card_inner"], corner_radius=4, border_width=1, border_color=t["border"]
+            self.roster_scroll, fg_color=t["bg_card_inner"], corner_radius=6, border_width=1, border_color=t["border"]
         )
-        row.pack(fill="x", padx=3, pady=1.5)
+        row.pack(fill="x", padx=6, pady=3)
 
-        ctk.CTkLabel(row, text=f"{original_num:02d}", width=32, font=mono_font(10, bold=True), text_color=t["text_muted"]).pack(
-            side="left", padx=(6, 2), pady=3
+        ctk.CTkLabel(row, text=f"{original_num:02d}", width=34, font=mono_font(11, bold=True), text_color=t["text_muted"]).pack(
+            side="left", padx=(10, 4), pady=6
         )
         ctk.CTkLabel(
             row,
             text=name,
             font=font(12, bold=is_remaining),
             text_color=t["text_primary"] if is_remaining else t["text_secondary"],
-        ).pack(side="left", padx=6, pady=3)
+        ).pack(side="left", padx=6, pady=6)
 
         ctk.CTkButton(
             row,
@@ -1027,24 +1013,24 @@ class MainWindow(ThemedMixin, ctk.CTk):
             text_color=t[tc_key],
             fg_color=t[bg_key],
             hover_color=t[bg_key],
-            corner_radius=3,
-            height=22,
-            width=126,
+            corner_radius=4,
+            height=24,
+            width=110,
             command=lambda s=name: self._cycle_student_status(s),
-        ).pack(side="right", padx=(4, 6), pady=3)
+        ).pack(side="right", padx=(4, 8), pady=6)
 
         ctk.CTkButton(
             row,
-            text="✕",
-            width=22,
-            height=22,
-            corner_radius=3,
-            font=mono_font(10),
+            text="Sil",
+            width=36,
+            height=24,
+            corner_radius=4,
+            font=font(10),
             fg_color="transparent",
             hover_color=t["danger_bg"],
             text_color=t["text_muted"],
             command=lambda s=name: self._delete_student(s),
-        ).pack(side="right", padx=2, pady=3)
+        ).pack(side="right", padx=2, pady=6)
 
     # =========================================================================
     # SINIF VE ÖĞRENCİ İŞLEMLERİ
@@ -1224,13 +1210,13 @@ class MainWindow(ThemedMixin, ctk.CTk):
         btn_frame.pack(fill="x", padx=16, pady=(6, 12))
 
         ctk.CTkButton(
-            btn_frame, text="📋 Panodan Yapıştır", height=34, corner_radius=4, font=font(11, bold=True),
+            btn_frame, text="Panodan Yapıştır", height=34, corner_radius=4, font=font(11, bold=True),
             fg_color=t["accent"], hover_color=t["accent_hover"], text_color=t["accent_text"],
             command=lambda: paste_into_widget(textbox),
         ).pack(side="left", padx=(0, 6))
 
         ctk.CTkButton(
-            btn_frame, text="🗑️ Temizle", height=34, width=84, corner_radius=4, font=font(11),
+            btn_frame, text="Temizle", height=34, width=84, corner_radius=4, font=font(11),
             fg_color=t["danger_bg"], hover_color=t["danger_hover"], text_color=t["danger_text"],
             command=lambda: textbox.delete("1.0", "end"),
         ).pack(side="left")
@@ -1239,16 +1225,16 @@ class MainWindow(ThemedMixin, ctk.CTk):
             parsed = self.dm.parse_bulk_text(textbox.get("1.0", "end"))
             if not parsed:
                 self.sound.play_error()
-                messagebox.showwarning("Uyarı", "Geçerli bir öğrenci kaydı tespit edilemedi.", parent=modal)
+                messagebox.showwarning("Uyarı", "Listede öğrenci adı bulunamadı.", parent=modal)
                 return
             self.dm.set_students_list(parsed, active)
             self.sound.play_reveal()
             modal.destroy()
             self.refresh_all()
-            messagebox.showinfo("İşlem Başarılı", f"{len(parsed)} adet öğrenci kaydı sisteme aktarılmıştır.")
+            messagebox.showinfo("Bilgi", f"{len(parsed)} öğrenci eklendi.")
 
         ctk.CTkButton(
-            btn_frame, text="Kaydet ve Aktar", height=34, corner_radius=4, font=font(11, bold=True),
+            btn_frame, text="Kaydet", height=34, corner_radius=4, font=font(11, bold=True),
             fg_color=t["success"], hover_color=t["success_hover"], text_color="#ffffff", command=_save,
         ).pack(side="right", padx=(6, 0))
 
