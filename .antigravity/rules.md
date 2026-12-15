@@ -1,7 +1,7 @@
-# Antigravity Workspace Rules — Developer-Grade UI, Mechanical Audio & Telemetry
+# Antigravity çalışma alanı kuralları (Novaboard "Defter" tasarımı)
 
-1. **Always adhere to `SYSTEM_DESIGN_RULES.md`** in the repository root.
-2. **Visual Palette:** Use monochrome dark surfaces (`#09090b`, `#121214`, `#18181b`), `1px` crisp borders (`#27272a`), minimal border radius (`4px–6px`), and a single functional accent (`#10b981` emerald or `#f59e0b` amber). Never use gradients, neon glows, glassmorphism, or decorative emoji clutter.
-3. **Typography:** Use monospaced fonts (`Consolas` / `JetBrains Mono` / `DejaVu Sans Mono`) for all numeric metrics, timers, counters, badges, diffs, latency readouts, and command logs.
-4. **Audio Engine:** Use zero-latency synthesized mechanical switch/relay impulses (`150Hz–400Hz` short tactile clicks, dry mechanical thuds for confirmation, low-frequency pulses for errors) and expose an always-accessible `AUDIO: ON/OFF` toggle in the status bar.
-5. **Engineering Components:** Include the Context & Latency Inspector status bar, monospaced micro-log stream (`> Action...`), and line-numbered `+`/`-` Diff viewer for data mutations.
+1. **Her zaman depo kökündeki `SYSTEM_DESIGN_RULES.md` dosyasına uy.** Çelişki olursa o dosya geçerlidir.
+2. **Renkler:** yalnızca `theme_manager.py` tema anahtarlarıyla (kâğıt `bg_main`, kart `bg_card`, mürekkep `text_primary`, lacivert `accent`, mercan `action`); ekran kodunda sabit `"#..."` renk yazma. Gradyan, neon, parlama ve emoji yığını yok.
+3. **Yazı:** her yerde `ui_kit.font()` ile Nunito; sayılar dahil daktilo (monospace) yazısı kullanma; bütün metinler cümle düzeninde, BÜYÜK HARFLİ etiket yok.
+4. **Bileşenler:** `ui_kit` içindeki `button()`, `BTN_PRIMARY`, `BTN_SECONDARY`, `BTN_QUIET`, `BTN_SELECTED`, `CARD`, `status_chip()`; her ekranda en fazla bir mercan ana buton; yarıçap 12/14, 1 px çizgi, kutu içinde kutu yok.
+5. **Dil:** sade, sıcak Türkçe; telemetri, latency, `>` log satırı, diff görünümü gibi teknik öğeler arayüze girmez. Değişiklikten sonra `python -m unittest discover -s tests` çalıştır.

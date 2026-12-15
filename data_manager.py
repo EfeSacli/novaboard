@@ -11,7 +11,7 @@ from datetime import datetime
 DEFAULT_SETTINGS = {
     "sound_enabled": True,
     "sound_volume": 75,
-    "theme": "light",
+    "theme": "defter",
     "custom_bg": "",
     "custom_accent": "",
     "paper_animation_enabled": True,
@@ -19,16 +19,35 @@ DEFAULT_SETTINGS = {
     "paper_style": "Kareli Defter",
     "paper_badge_text": "Sıradaki Soru",
     "app_custom_title": "Novaboard",
-    "app_custom_subtitle": "Sınıf Listesi",
+    "app_custom_subtitle": "Sınıflarım",
     "pen_default_color": "#ef4444",
     "pen_default_thickness": "Orta",
-    "font_family": "Inter",
+    "font_family": "Nunito",
     "font_size_scale": "Standart",
     "quick_notes": "",
     "vocab_only_custom": False,
 }
 
 CLASS_LIST_KEYS = ("students", "picked", "exempt", "history")
+
+# Toplu liste aktarımında atlanan başlık sözcükleri ve cinsiyet sütunu değerleri
+_HEADER_TOKENS = {
+    "s.no", "sno", "s no", "sıra", "sira", "sıra no", "sira no", "no", "no.", "numara", "numarası",
+    "okul no", "okul numarası", "öğrenci no", "ogrenci no", "adı", "adi", "ad", "soyadı", "soyadi",
+    "soyad", "adı soyadı", "adi soyadi", "ad soyad", "ad-soyad", "öğrenci", "ogrenci",
+    "öğrencinin", "adı-soyadı", "cinsiyet", "cinsiyeti", "sınıf", "sinif", "şube", "sube",
+}
+_GENDER_TOKENS = {"k", "e", "kız", "kiz", "erkek", "kadın", "kadin"}
+
+
+def _is_header_token(text):
+    t = (text or "").strip().strip(":").strip().lower()
+    return t in _HEADER_TOKENS
+
+
+def _is_number_token(text):
+    t = (text or "").strip().replace(".", "").replace("-", "").replace(")", "").replace(" ", "")
+    return t.isdigit()
 
 
 class DataManager:
@@ -78,15 +97,79 @@ class DataManager:
                 except Exception:
                     pass
 
+    @property
+    def backup_path(self):
+        return self.file_path + ".bak"
+
+    @staticmethod
+    def is_valid_data(loaded):
+        """Bir JSON nesnesinin kullanılabilir Novaboard verisi olup olmadığını denetler."""
+        if not isinstance(loaded, dict) or not isinstance(loaded.get("classes"), dict):
+            return False
+        for cdata in loaded["classes"].values():
+            if not isinstance(cdata, dict):
+                return False
+            for key in CLASS_LIST_KEYS:
+                if key in cdata and not isinstance(cdata[key], list):
+                    return False
+        if "settings" in loaded and not isinstance(loaded["settings"], dict):
+            return False
+        return True
+
+    @staticmethod
+    def _read_json(path):
+        with open(path, "r", encoding="utf-8") as f:
+            return json.load(f)
+
+    def _quarantine_corrupt_file(self):
+        """Okunamayan veri dosyasını silmek yerine tarih damgalı bir kopya olarak kenara alır."""
+        stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+        target = os.path.join(os.path.dirname(self.file_path), f"novaboard_verileri.bozuk_{stamp}.json")
+        try:
+            os.replace(self.file_path, target)
+            return target
+        except Exception:
+            return None
+
     def load_data(self):
+        """
+        Veriyi yükler. Ana dosya bozuksa ÜZERİNE YAZMAZ: dosyayı kenara alır ve
+        son sağlam yedekten (.bak) geri yükler. Kullanıcıya gösterilecek uyarı
+        self.load_warning içinde saklanır.
+        """
+        self.load_warning = ""
+        loaded_ok = False
+
         if os.path.exists(self.file_path):
             try:
-                with open(self.file_path, "r", encoding="utf-8") as f:
-                    loaded = json.load(f)
-                if isinstance(loaded, dict) and "classes" in loaded:
-                    self.data = loaded
+                loaded = self._read_json(self.file_path)
+                if not self.is_valid_data(loaded):
+                    raise ValueError("Veri yapısı geçersiz")
+                self.data = loaded
+                loaded_ok = True
             except Exception as e:
                 print(f"Veri yükleme hatası: {e}")
+                moved_to = self._quarantine_corrupt_file()
+                restored = False
+                if os.path.exists(self.backup_path):
+                    try:
+                        backup = self._read_json(self.backup_path)
+                        if self.is_valid_data(backup):
+                            self.data = backup
+                            restored = True
+                    except Exception:
+                        pass
+                kept = f"\nBozuk dosya silinmedi, şuraya taşındı:\n{moved_to}" if moved_to else ""
+                if restored:
+                    self.load_warning = (
+                        "Veri dosyası okunamadı (bozulmuş olabilir). "
+                        "Son sağlam yedekten geri yüklendi." + kept
+                    )
+                else:
+                    self.load_warning = (
+                        "Veri dosyası okunamadı ve kullanılabilir yedek bulunamadı. "
+                        "Boş bir listeyle başlatıldı." + kept
+                    )
 
         # Eksik alanları tamamla
         settings = self.data.setdefault("settings", {})
@@ -100,12 +183,45 @@ class DataManager:
         self.get_active_class()  # geçersiz aktif sınıfı düzeltir
         self.save_data()
 
+        # Sağlam yüklenen veriyi açılış yedeği olarak sakla (bir sonraki bozulmada buradan dönülür)
+        if loaded_ok:
+            try:
+                shutil.copy2(self.file_path, self.backup_path)
+            except Exception:
+                pass
+
     def save_data(self):
+        """Önce geçici dosyaya yazar, sonra atomik olarak yer değiştirir (yarım kalan yazma veriyi bozmaz)."""
+        tmp_path = self.file_path + ".tmp"
         try:
-            with open(self.file_path, "w", encoding="utf-8") as f:
+            with open(tmp_path, "w", encoding="utf-8") as f:
                 json.dump(self.data, f, ensure_ascii=False, indent=2)
+                f.flush()
+                try:
+                    os.fsync(f.fileno())
+                except OSError:
+                    pass
+            os.replace(tmp_path, self.file_path)
         except Exception as e:
             print(f"Veri kaydetme hatası: {e}")
+            try:
+                if os.path.exists(tmp_path):
+                    os.remove(tmp_path)
+            except Exception:
+                pass
+
+    def replace_all_data(self, new_data):
+        """Yedekten geri yükleme: mevcut veriyi önce tarih damgalı bir dosyaya yedekler. Dönüş: yedek yolu."""
+        if not self.is_valid_data(new_data):
+            raise ValueError("Seçilen dosya geçerli bir Novaboard yedeği değil.")
+        stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+        safety = os.path.join(os.path.dirname(self.file_path), f"novaboard_verileri.onceki_{stamp}.json")
+        self.save_data()
+        shutil.copy2(self.file_path, safety)
+        self.data = new_data
+        self.save_data()
+        self.load_data()
+        return safety
 
     def _class(self, class_name=None):
         """Sınıfın veri sözlüğünü döndürür (verilmezse aktif sınıf). Sınıf yoksa None."""
@@ -207,9 +323,10 @@ class DataManager:
         c = self._class(class_name)
         if not c:
             return False
-        for key in ("students", "picked", "exempt"):
-            if student_name in c[key]:
-                c[key].remove(student_name)
+        for key in ("students", "picked", "exempt", "vocab_competed"):
+            lst = c.get(key)
+            if isinstance(lst, list) and student_name in lst:
+                lst.remove(student_name)
         self.save_data()
         return True
 
@@ -229,33 +346,53 @@ class DataManager:
         existing = set(unique_students)
         c["picked"] = [p for p in c["picked"] if p in existing]
         c["exempt"] = [e for e in c["exempt"] if e in existing]
+        c["vocab_competed"] = [v for v in c.get("vocab_competed", []) if v in existing]
         self.save_data()
         return True
 
     def parse_bulk_text(self, text):
+        """e-Okul / Excel'den yapıştırılan metni isim listesine çevirir (bkz. parse_bulk_text_report)."""
+        return self.parse_bulk_text_report(text)[0]
+
+    def parse_bulk_text_report(self, text):
         """
         e-Okul / Excel'den yapıştırılan metni isim listesine çevirir.
-        Sekmeli satırlarda sayı olmayan ilk sütunu alır, baştaki sıra numaralarını ("1.", "2-", "3)") siler.
+        - Başlık satırlarını ("S.No", "Adı", "Soyadı", "Cinsiyeti" ...) atlar.
+        - Sekmeli satırlarda sayı ve cinsiyet olmayan sütunları birleştirir (Adı + Soyadı).
+        - Baştaki sıra numaralarını ("1.", "2-", "3)") siler.
+        Dönüş: (isimler, tekrar_eden_isimler)
         """
         parsed = []
-        for line in text.strip().split("\n"):
+        duplicates = []
+        for line in (text or "").strip().split("\n"):
             line = line.strip()
             if not line:
                 continue
 
             if "\t" in line:
-                parts = [p.strip() for p in line.split("\t") if p.strip()]
-                name_parts = [p for p in parts if not p.replace(".", "").replace("-", "").isdigit()]
-                if name_parts:
-                    line = name_parts[0]
-                elif parts:
-                    line = parts[-1]
+                parts = [p.strip().strip("\"'") for p in line.split("\t") if p.strip()]
+                if parts and all(_is_header_token(p) for p in parts):
+                    continue
+                name_parts = [
+                    p for p in parts
+                    if not _is_number_token(p) and p.lower() not in _GENDER_TOKENS
+                ]
+                if not name_parts:
+                    continue
+                line = " ".join(name_parts)
+            elif _is_header_token(line) or all(_is_header_token(w) for w in line.split()):
+                continue
 
             cleaned = re.sub(r"^\s*\d+[\.\-\)\:\s\t]+", "", line).strip() or line.strip()
-            cleaned = cleaned.strip("\"'")
-            if cleaned and cleaned not in parsed:
-                parsed.append(cleaned)
-        return parsed
+            cleaned = re.sub(r"\s+", " ", cleaned.strip("\"'")).strip()
+            if not cleaned or _is_number_token(cleaned):
+                continue
+            if cleaned in parsed:
+                if cleaned not in duplicates:
+                    duplicates.append(cleaned)
+                continue
+            parsed.append(cleaned)
+        return parsed, duplicates
 
     # --- Kura (Öğrenci Seçimi) ---
     def pick_random(self, class_name=None):
@@ -348,6 +485,19 @@ class DataManager:
         if c:
             c["vocab_competed"] = []
             self.save_data()
+
+    # --- Kelime Yarışması Liderlik Tablosu (sınıf bazında kalıcı) ---
+    def get_vocab_leaderboard(self, class_name=None):
+        c = self._class(class_name)
+        records = c.get("vocab_leaderboard", []) if c else []
+        return [r for r in records if isinstance(r, dict)]
+
+    def set_vocab_leaderboard(self, records, class_name=None):
+        c = self._class(class_name)
+        if c is None:
+            return
+        c["vocab_leaderboard"] = list(records)[:200]
+        self.save_data()
 
     # --- Öğretmen Özel Kelime Havuzu ---
     def get_custom_vocabulary(self):

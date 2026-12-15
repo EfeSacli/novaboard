@@ -28,6 +28,9 @@ mkdir -p "$APP_DIR"
 mkdir -p "$ICON_DIR"
 
 cp -r *.py *.png *.ico requirements.txt baslat.sh "$INSTALL_DIR/"
+if [ -d "$DIR/assets" ]; then
+    cp -r "$DIR/assets" "$INSTALL_DIR/"
+fi
 for pkg in customtkinter packaging darkdetect; do
     if [ -d "$DIR/$pkg" ]; then
         cp -r "$DIR/$pkg" "$INSTALL_DIR/"

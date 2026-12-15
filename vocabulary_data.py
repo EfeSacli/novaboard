@@ -1,7 +1,8 @@
 # -*- coding: utf-8 -*-
 """
 Novaboard - 2. Sınıftan 12. Sınıfa Kadar Tüm MEB Müfredatı İngilizce Ünite, Kelime (KELİME) ve Kalıp (KALIP) Havuzu.
-Her sınıfın 10 ünitesi ve her sınıfta ~180-220 arası soru (toplam ~2200+ soru) yer alır.
+Her sınıfın 10 ünitesi vardır; her ünitenin kendi kelimeleri (16-28) önce, aynı sınıfın
+diğer ünitelerinden gelen tekrar kelimeleri sonra sorulur (KELİME destesi toplam 100 soru).
 """
 
 import random
@@ -626,7 +627,7 @@ RAW_WORDS = {
             ("Heritage", "Miras"), ("Civilization", "Medeniyet"), ("Archaeology", "Arkeoloji"), ("Excavate", "Kazı yapmak"),
             ("Ruins", "Harabeler / Kalıntılar"), ("Tomb", "Anıt mezar"), ("Temple", "Tapınak"), ("Statue", "Heykel"),
             ("Preserve", "Muhafaza etmek"), ("Construct", "İnşa etmek"), ("Emperor", "İmparator"), ("Sacred", "Kutsal"),
-            ("Wonder", "Harika"), ("Inscription", "Kitabe / Yazıt"), ("Structure", "Yapı"), ("Trade route", "Ticaret yolu"),
+            ("Wonder", "Dünya harikası"), ("Inscription", "Kitabe / Yazıt"), ("Structure", "Yapı"), ("Trade route", "Ticaret yolu"),
         ],
         "EMERGENCY AND HEALTH PROBLEMS": [
             ("Emergency", "Acil durum"), ("First aid", "İlk yardım"), ("Ambulance", "Ambulans"), ("Sprain", "Burkulmak"),
@@ -1260,7 +1261,7 @@ def _build_full_curriculum_db():
             q_list = []
             used_english_words = set()
 
-            def _add_unique_en_word(en_word: str, tr_meaning: str):
+            def _add_unique_en_word(en_word: str, tr_meaning: str, own: bool = False):
                 en_clean = en_word.strip()
                 key = en_clean.lower()
                 if not en_clean or key in used_english_words:
@@ -1275,11 +1276,12 @@ def _build_full_curriculum_db():
                     "grade": grade,
                     "unit": u,
                     "mode": "KELİME",
+                    "own": own,  # True: seçilen ünitenin kendi kelimesi, False: tekrar/ek kelime
                 })
 
             # 1) Önce ünitenin kendi ana kelimeleri (her biri 1 kez)
             for en, tr in unit_own_pairs:
-                _add_unique_en_word(en, tr)
+                _add_unique_en_word(en, tr, own=True)
 
             # 2) Sınıfın ek müfredat kelimeleri ve diğer ünite kelimeleriyle minimum 95 benzersiz İngilizce kelimeye tamamla
             for en, tr in supp_shuffled:
@@ -1302,7 +1304,7 @@ def _build_full_curriculum_db():
             p_list = []
             used_phrases = set()
 
-            def _add_unique_phrase(en_phrase: str, tr_meaning: str):
+            def _add_unique_phrase(en_phrase: str, tr_meaning: str, own: bool = False):
                 key = en_phrase.strip().lower()
                 if not key or key in used_phrases:
                     return
@@ -1316,23 +1318,18 @@ def _build_full_curriculum_db():
                     "grade": grade,
                     "unit": u,
                     "mode": "KALIP",
+                    "own": own,
                 })
+
+            # Önce bu ünitenin çok sözcüklü ifadeleri (ünitenin kendi kalıpları),
+            # ardından sınıf düzeyindeki ortak kalıplar. Tek kelimelerle doldurma YAPILMAZ:
+            # KALIP modunda yalnızca gerçek kalıp/ifade sorulur.
+            for en, tr in grade_words_dict.get(u, []):
+                if " " in en.strip():
+                    _add_unique_phrase(en, tr, own=True)
 
             for en_p, tr_p in raw_p:
                 _add_unique_phrase(en_p, tr_p)
-
-            for en, tr in grade_words_dict.get(u, []):
-                _add_unique_phrase(en, tr)
-
-            for en, tr in supp_pairs:
-                if len(p_list) >= 90:
-                    break
-                _add_unique_phrase(en, tr)
-
-            for _, en, tr in all_grade_pairs:
-                if len(p_list) >= 90:
-                    break
-                _add_unique_phrase(en, tr)
 
             db[grade]["KALIP"][u] = p_list
 
@@ -1366,13 +1363,14 @@ def get_questions_for_selection(grade: str, unit: str = None, mode: str = "KELİ
     else:
         unit_questions = list(grade_data.get(units[0], []))
 
-    # Ünitenin kendi ana kelimeleri ilk sırada sorulacak şekilde karıştırılır
-    own_count = min(20, len(unit_questions))
-    head_part = unit_questions[:own_count]
-    tail_part = unit_questions[own_count:]
-    random.shuffle(head_part)
-    random.shuffle(tail_part)
-    combined = head_part + tail_part
+    # Önce seçilen ünitenin KENDİ kelimeleri (kendi içinde karışık), ardından aynı sınıfın
+    # diğer ünitelerinden tekrar soruları gelir. Böylece kısa/süreli turlarda sorular
+    # gerçekten seçilen üniteden olur.
+    own_qs = [q for q in unit_questions if q.get("own")]
+    review_qs = [q for q in unit_questions if not q.get("own")]
+    random.shuffle(own_qs)
+    random.shuffle(review_qs)
+    combined = own_qs + review_qs
 
     custom_questions = []
     if custom_words:
@@ -1398,4 +1396,7 @@ def get_questions_for_selection(grade: str, unit: str = None, mode: str = "KELİ
         random.shuffle(deck)
         return deck
 
-    return list(custom_questions) + combined
+    # Öğretmenin özel kelimeleri ünite kelimeleriyle birlikte en başta, tekrar soruları en sonda
+    head = list(custom_questions) + own_qs
+    random.shuffle(head)
+    return head + review_qs

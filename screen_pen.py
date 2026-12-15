@@ -6,14 +6,13 @@ import struct
 import ctypes
 from datetime import datetime
 import tkinter as tk
-from tkinter import colorchooser, filedialog, messagebox
+from tkinter import colorchooser, filedialog, messagebox, font as tkfont
 import customtkinter as ctk
 
 from ui_kit import (
-    ThemedMixin, font, set_window_icon,
-    BTN_ACCENT, BTN_DANGER_SOFT, BTN_INNER,
-    CARD, CARD_INNER,
-    TEXT_PRIMARY, TEXT_SECONDARY, TEXT_ACCENT,
+    ThemedMixin, font, set_window_icon, run_modal, modal_open, current_family, resolve_family,
+    BTN_SECONDARY, BTN_QUIET, BTN_SELECTED, RADIUS_BUTTON, RADIUS_CARD,
+    TEXT_PRIMARY, TEXT_SECONDARY,
 )
 
 
@@ -217,6 +216,10 @@ if sys.platform == "win32":
 else:
     user32 = None
 
+# HWND_TOPMOST (-1) ctypes'a düz int olarak verilirse 64-bit Windows'ta 0x00000000FFFFFFFF olur
+# ve SetWindowPos "geçersiz pencere tutamacı" (1400) hatasıyla reddeder: işaretçi olarak geçilmeli.
+HWND_TOPMOST = ctypes.c_void_p(-1)
+
 TRANSPARENT_KEY = "#000001"
 
 PALETTE = [
@@ -271,158 +274,122 @@ def _rounded_rect(d, xy, radius=8, **kwargs):
         d.rectangle(xy, **kwargs)
 
 
-def _make_icon(kind: str, size: int = 26, accent_hex: str = "#ef4444") -> ctk.CTkImage:
+def _sentence(text: str) -> str:
+    """Kayıtlı değerleri ("Şeffaf Ekran", "Çok Kalın") ekranda cümle düzeninde gösterir."""
+    return text[:1] + text[1:].replace("I", "ı").replace("İ", "i").lower() if text else text
+
+
+def _make_icon(kind: str, size: int = 26, accent_hex: str = "#C8461F", ink: str = "#1F2A37") -> ctk.CTkImage:
     """
-    2x supersampling (52x52 -> size x size) ile saf Python RGBA vektör çizici kullanarak
-    harici C-extension (_imaging.pyd) gerektirmeden keskin araç ikonları üretir.
+    Tek renkli çizgi simgeler (mürekkep rengi). accent_hex yalnızca kalemin ucunda ve renk
+    düğmesinin içinde, seçili rengi göstermek için kullanılır.
+    Harici C eklentisi (_imaging.pyd) gerektirmeden 2x örnekleme ile çizilir (52x52 -> size).
     """
     img = _PureRGBAImage(52, 52)
     d = _PureDraw(img, virtual_size=128)
+    W = 10  # çizgi kalınlığı (128'lik ızgarada)
+
+    def stroke(pts, w=W):
+        d.line(pts, fill=ink, width=w)
 
     if kind == "hand":
-        # Klasik beyaz/mavi fare imleci oku
-        pts = [(28, 16), (28, 98), (48, 80), (64, 112), (78, 105), (62, 73), (90, 73)]
-        d.polygon(pts, fill="#ffffff", outline="#0f172a")
-        d.line(pts + [pts[0]], fill="#0f172a", width=6, joint="curve")
-        d.polygon([(34, 28), (34, 84), (49, 70), (76, 68)], fill="#e0f2fe")
+        # İmleç oku
+        pts = [(36, 18), (36, 98), (56, 80), (70, 108), (84, 101), (70, 74), (96, 74)]
+        stroke(pts + [pts[0]])
 
     elif kind == "pen":
-        # Gerçekçi kurşun/renkli kalem görseli (çapraz)
-        # Gövde
-        body = [(32, 76), (76, 32), (98, 54), (54, 98)]
-        d.polygon(body, fill="#f59e0b", outline="#78350f")
-        d.line([(39, 83), (83, 39)], fill="#fbbf24", width=7)
-        # Metal halka + pembe tepe silgisi
-        cap = [(76, 32), (90, 18), (112, 40), (98, 54)]
-        d.polygon(cap, fill="#f43f5e", outline="#881337")
-        ferrule = [(72, 36), (80, 28), (102, 50), (94, 58)]
-        d.polygon(ferrule, fill="#cbd5e1", outline="#475569")
-        # Ahşap uç + aktif renkli kalem ucu
-        wood = [(32, 76), (54, 98), (20, 110)]
-        d.polygon(wood, fill="#fde68a", outline="#78350f")
-        tip = [(26, 92), (38, 104), (18, 110)]
-        d.polygon(tip, fill=accent_hex, outline="#0f172a")
+        body = [(38, 82), (84, 36), (100, 52), (54, 98)]
+        stroke(body + [body[0]])
+        stroke([(76, 44), (92, 60)], 8)
+        d.polygon([(38, 82), (54, 98), (24, 108)], fill=accent_hex, outline=ink, width=7)
 
     elif kind == "highlighter":
-        # Kalın fosforlu kalem (kesik neon sarı/yeşil uçlu)
-        body = [(34, 70), (78, 26), (106, 54), (62, 98)]
-        d.polygon(body, fill="#facc15", outline="#713f12")
-        stripe = [(44, 76), (84, 36), (94, 46), (54, 86)]
-        d.polygon(stripe, fill="#fef08a")
-        # Gri boyunluk
-        neck = [(26, 78), (34, 70), (62, 98), (54, 106)]
-        d.polygon(neck, fill="#334155", outline="#0f172a")
-        # Kesik fosforlu keçe uç
-        nib = [(14, 98), (26, 78), (50, 102), (30, 114)]
-        d.polygon(nib, fill="#a3e635", outline="#15803d")
+        body = [(42, 70), (82, 30), (106, 54), (66, 94)]
+        stroke(body + [body[0]])
+        nib = [(30, 82), (42, 70), (66, 94), (54, 106)]
+        d.polygon(nib, fill=ink, outline=ink, width=6)
+        stroke([(20, 114), (52, 114)], 8)
 
     elif kind == "marker":
-        # Beyaz gövdeli akıllı tahta kalemi (kesik uç)
-        body = [(34, 72), (82, 24), (106, 48), (58, 96)]
-        d.polygon(body, fill="#f8fafc", outline="#334155")
-        band = [(68, 38), (82, 24), (106, 48), (92, 62)]
-        d.polygon(band, fill=accent_hex, outline="#1e293b")
-        nib = [(16, 98), (34, 72), (56, 94), (32, 112)]
-        d.polygon(nib, fill=accent_hex, outline="#0f172a")
+        body = [(40, 74), (84, 30), (104, 50), (60, 94)]
+        stroke(body + [body[0]])
+        d.polygon([(72, 42), (84, 30), (104, 50), (92, 62)], fill=accent_hex, outline=ink, width=6)
+        d.polygon([(24, 96), (40, 74), (60, 94), (38, 110)], fill=ink, outline=ink, width=6)
 
     elif kind == "eraser":
-        # Klasik pembe-mavi iki renkli gerçek silgi görseli
-        pink_part = [(18, 74), (56, 36), (92, 72), (54, 110)]
-        blue_part = [(56, 36), (82, 18), (114, 50), (92, 72)]
-        sleeve = [(46, 46), (66, 28), (100, 62), (80, 82)]
-        d.polygon(pink_part, fill="#fb7185", outline="#881337")
-        d.polygon(blue_part, fill="#38bdf8", outline="#0369a1")
-        d.polygon(sleeve, fill="#f8fafc", outline="#475569")
-        d.line([(18, 74), (54, 110), (92, 72)], fill="#881337", width=4)
+        body = [(22, 78), (66, 34), (104, 72), (60, 116)]
+        stroke(body + [body[0]])
+        stroke([(44, 56), (82, 94)])
+        stroke([(60, 116), (110, 116)], 8)
 
     elif kind == "shapes":
-        # Geometrik şekiller grubu (dikdörtgen + çember + üçgen)
-        d.rectangle([16, 20, 68, 68], fill="#3b82f6", outline="#ffffff", width=5)
-        d.ellipse([54, 50, 112, 108], fill="#10b981", outline="#ffffff", width=5)
-        d.polygon([(68, 14), (112, 54), (44, 54)], fill="#f59e0b", outline="#ffffff")
+        stroke([(18, 24), (70, 24), (70, 76), (18, 76), (18, 24)])
+        d.ellipse([52, 52, 112, 112], fill=None, outline=ink, width=W)
 
     elif kind == "line":
-        d.line([(20, 104), (108, 24)], fill="#38bdf8", width=12)
-        d.ellipse([12, 96, 30, 114], fill="#ffffff", outline="#0284c7", width=4)
-        d.ellipse([98, 14, 116, 32], fill="#ffffff", outline="#0284c7", width=4)
+        stroke([(26, 102), (102, 26)])
+        d.ellipse([16, 92, 36, 112], fill=ink)
+        d.ellipse([92, 16, 112, 36], fill=ink)
 
     elif kind == "arrow":
-        d.line([(20, 104), (102, 22)], fill="#f97316", width=12)
-        d.polygon([(112, 16), (70, 22), (104, 56)], fill="#f97316", outline="#ffffff")
+        stroke([(24, 104), (100, 28)])
+        stroke([(64, 26), (102, 26), (102, 64)])
 
     elif kind == "rect":
-        d.rectangle([18, 26, 110, 102], fill=None, outline="#38bdf8", width=11)
+        stroke([(20, 30), (108, 30), (108, 98), (20, 98), (20, 30)])
 
     elif kind == "oval":
-        d.ellipse([18, 22, 110, 106], fill=None, outline="#a855f7", width=11)
+        d.ellipse([18, 24, 110, 104], fill=None, outline=ink, width=W)
 
     elif kind == "triangle":
-        d.polygon([(64, 18), (16, 106), (112, 106)], fill=None, outline="#eab308")
-        d.line([(64, 18), (16, 106), (112, 106), (64, 18)], fill="#eab308", width=10, joint="curve")
+        stroke([(64, 20), (110, 104), (18, 104), (64, 20)])
 
     elif kind == "laser":
-        # Parlayan kırmızı/sarı lazer ışını
+        d.ellipse([46, 46, 82, 82], fill=accent_hex, outline=ink, width=6)
         for ang in range(0, 360, 45):
             rad = math.radians(ang)
-            x2 = 64 + int(46 * math.cos(rad))
-            y2 = 64 + int(46 * math.sin(rad))
-            d.line([(64, 64), (x2, y2)], fill="#ef4444", width=7)
-        d.ellipse([36, 36, 92, 92], fill="#ef4444", outline="#fca5a5", width=4)
-        d.ellipse([48, 48, 80, 80], fill="#fef08a")
+            stroke([(64 + 30 * math.cos(rad), 64 + 30 * math.sin(rad)),
+                    (64 + 50 * math.cos(rad), 64 + 50 * math.sin(rad))], 8)
 
     elif kind == "text":
-        # Çerçeveli büyük 'T' metin ikonu
-        d.rectangle([16, 16, 112, 112], outline="#94a3b8", width=5)
-        d.rectangle([30, 30, 98, 46], fill="#38bdf8")
-        d.rectangle([56, 30, 72, 100], fill="#38bdf8")
+        stroke([(28, 28), (100, 28)], 12)
+        stroke([(64, 28), (64, 104)], 12)
+        stroke([(48, 104), (80, 104)], 8)
 
     elif kind == "palette":
-        # Renk paleti + aktif renk halkası
-        d.ellipse([14, 14, 114, 114], fill="#1e293b", outline="#cbd5e1", width=6)
-        ring_cols = ["#ef4444", "#3b82f6", "#16a34a", "#eab308", "#f97316", "#a855f7"]
-        for idx, c in enumerate(ring_cols):
-            ang = math.radians(idx * 60)
-            cx = 64 + int(33 * math.cos(ang))
-            cy = 64 + int(33 * math.sin(ang))
-            d.ellipse([cx - 11, cy - 11, cx + 11, cy + 11], fill=c)
-        d.ellipse([42, 42, 86, 86], fill=accent_hex, outline="#ffffff", width=5)
+        d.ellipse([20, 20, 108, 108], fill=accent_hex, outline=ink, width=8)
 
     elif kind == "board":
-        # Yeşil sınıf tahtası ikonu
-        _rounded_rect(d, [12, 20, 116, 98], radius=10, fill="#0f3822", outline="#d97706", width=8)
-        d.line([(28, 46), (82, 46)], fill="#ffffff", width=6)
-        d.line([(28, 66), (64, 66)], fill="#86efac", width=6)
-        d.rectangle([28, 98, 100, 110], fill="#b45309")
+        stroke([(14, 22), (114, 22), (114, 92), (14, 92), (14, 22)])
+        stroke([(64, 92), (64, 112)], 8)
+        stroke([(44, 112), (84, 112)], 8)
 
     elif kind == "curtain":
-        # Ekran perdesi ikonu
-        _rounded_rect(d, [14, 16, 114, 112], radius=8, fill="#0f172a", outline="#38bdf8", width=6)
-        d.rectangle([20, 68, 108, 106], fill="#cbd5e1")
-        d.ellipse([48, 54, 80, 82], fill="#0284c7", outline="#ffffff", width=4)
+        stroke([(16, 20), (112, 20), (112, 108), (16, 108), (16, 20)])
+        d.rectangle([16, 62, 112, 108], fill=ink)
 
     elif kind == "undo":
-        # Geri al kıvrımlı sol ok
-        d.arc([24, 34, 108, 108], start=180, end=350, fill="#e2e8f0", width=12)
-        d.polygon([(14, 66), (48, 36), (48, 76)], fill="#e2e8f0")
+        # Üstten dönen yay; sol uçta aşağı bakan ok başı
+        d.arc([30, 30, 106, 106], start=0, end=180, fill=ink, width=W)
+        stroke([(106, 68), (106, 98)])
+        d.polygon([(10, 62), (50, 62), (30, 92)], fill=ink)
 
     elif kind == "redo":
-        # İleri al kıvrımlı sağ ok
-        d.arc([20, 34, 104, 108], start=190, end=360, fill="#e2e8f0", width=12)
-        d.polygon([(114, 66), (80, 36), (80, 76)], fill="#e2e8f0")
+        d.arc([22, 30, 98, 106], start=0, end=180, fill=ink, width=W)
+        stroke([(22, 68), (22, 98)])
+        d.polygon([(78, 62), (118, 62), (98, 92)], fill=ink)
 
     elif kind == "camera":
-        # Ekran görüntüsü kamera ikonu
-        _rounded_rect(d, [14, 34, 114, 104], radius=12, fill="#38bdf8", outline="#ffffff", width=5)
-        d.polygon([(42, 34), (52, 18), (76, 18), (86, 34)], fill="#38bdf8", outline="#ffffff")
-        d.ellipse([44, 48, 84, 88], fill="#0f172a", outline="#ffffff", width=6)
+        stroke([(16, 40), (112, 40), (112, 106), (16, 106), (16, 40)])
+        stroke([(44, 40), (52, 24), (76, 24), (84, 40)], 8)
+        d.ellipse([46, 52, 82, 88], fill=None, outline=ink, width=W)
 
     elif kind == "trash":
-        # Çöp kutusu / temizle ikonu
-        d.rectangle([26, 26, 102, 38], fill="#fca5a5")
-        d.rectangle([48, 16, 80, 26], fill="#fca5a5")
-        d.polygon([(32, 42), (96, 42), (88, 110), (40, 110)], fill="#ef4444", outline="#fecaca")
-        d.line([(52, 54), (54, 96)], fill="#ffffff", width=6)
-        d.line([(76, 54), (74, 96)], fill="#ffffff", width=6)
+        stroke([(20, 32), (108, 32)])
+        stroke([(48, 32), (52, 18), (76, 18), (80, 32)], 8)
+        stroke([(30, 32), (38, 112), (90, 112), (98, 32)])
+        stroke([(54, 52), (55, 92)], 8)
+        stroke([(74, 52), (73, 92)], 8)
 
     resized = img.resize((size, size))
     return ctk.CTkImage(light_image=resized, dark_image=resized, size=(size, size))
@@ -441,7 +408,8 @@ class ScreenPenHUD(ThemedMixin, ctk.CTkToplevel):
       * Gerçek bölgesel silgi (yalnızca değdiği 4px'lik parçaları siler) ve ayarlanabilir silgi çapı
     """
 
-    def __init__(self, master, data_manager, sound_player, theme_manager, on_raise_peers=None, on_return_to_main=None):
+    def __init__(self, master, data_manager, sound_player, theme_manager, on_raise_peers=None, on_return_to_main=None,
+                 get_peer_windows=None):
         super().__init__(master)
         self.master_win = master
         self.dm = data_manager
@@ -449,6 +417,8 @@ class ScreenPenHUD(ThemedMixin, ctk.CTkToplevel):
         self.tm = theme_manager
         self.on_raise_peers = on_raise_peers
         self.on_return_to_main = on_return_to_main
+        # Kalem çubuğunun da üstünde kalması gereken diğer HUD pencereleri (ör. çekmece)
+        self.get_peer_windows = get_peer_windows
 
         self.overrideredirect(True)
         set_window_icon(self, default=False)
@@ -490,6 +460,7 @@ class ScreenPenHUD(ThemedMixin, ctk.CTkToplevel):
         self._last_x = None
         self._last_y = None
         self._active_text_entry = None
+        self._text_blink_id = None
 
         # Sürükleme durumu
         self._is_dragging = False
@@ -525,38 +496,29 @@ class ScreenPenHUD(ThemedMixin, ctk.CTkToplevel):
     # =========================================================================
     # İKONLAR, POPOVER (AÇILIR PENCERE) VE İPUCU (TOOLTIP)
     # =========================================================================
+    # Seçilince mercan zemin + beyaz simgeyle gösterilen araçlar
+    SELECTABLE_ICONS = ("hand", "pen", "highlighter", "eraser", "shapes", "text")
+    ICON_SIZES = {
+        "hand": 24, "pen": 24, "highlighter": 24, "marker": 20, "eraser": 24, "shapes": 24, "line": 20,
+        "arrow": 20, "rect": 20, "oval": 20, "triangle": 20, "laser": 20, "text": 22, "palette": 22,
+        "board": 24, "curtain": 18, "undo": 16, "redo": 16, "camera": 16, "trash": 16,
+    }
+
     def _build_icons(self):
-        self.icons = {
-            "hand": _make_icon("hand", 26),
-            "pen": _make_icon("pen", 26, self.current_color),
-            "highlighter": _make_icon("highlighter", 26),
-            "marker": _make_icon("marker", 22, self.current_color),
-            "eraser": _make_icon("eraser", 26),
-            "shapes": _make_icon("shapes", 26),
-            "line": _make_icon("line", 22),
-            "arrow": _make_icon("arrow", 22),
-            "rect": _make_icon("rect", 22),
-            "oval": _make_icon("oval", 22),
-            "triangle": _make_icon("triangle", 22),
-            "laser": _make_icon("laser", 22),
-            "text": _make_icon("text", 24),
-            "palette": _make_icon("palette", 26, self.current_color),
-            "board": _make_icon("board", 26),
-            "curtain": _make_icon("curtain", 22),
-            "undo": _make_icon("undo", 22),
-            "redo": _make_icon("redo", 22),
-            "camera": _make_icon("camera", 22),
-            "trash": _make_icon("trash", 22),
-        }
+        t = self.tm.get_theme()
+        self._icon_ink = t["text_primary"]
+        self._icon_ink_sel = t["action_text"]
+        self.icons = {k: _make_icon(k, s, self.current_color, self._icon_ink) for k, s in self.ICON_SIZES.items()}
+        self.icons_sel = {k: _make_icon(k, self.ICON_SIZES[k], self.current_color, self._icon_ink_sel)
+                          for k in self.SELECTABLE_ICONS}
 
     def _refresh_color_dependent_icons(self):
-        self.icons["pen"] = _make_icon("pen", 26, self.current_color)
-        self.icons["palette"] = _make_icon("palette", 26, self.current_color)
-        self.icons["marker"] = _make_icon("marker", 22, self.current_color)
-        if hasattr(self, "tool_buttons") and "pen" in self.tool_buttons:
-            self.tool_buttons["pen"].configure(image=self.icons["pen"])
+        for k in ("pen", "palette", "marker"):
+            self.icons[k] = _make_icon(k, self.ICON_SIZES[k], self.current_color, self._icon_ink)
+        self.icons_sel["pen"] = _make_icon("pen", self.ICON_SIZES["pen"], self.current_color, self._icon_ink_sel)
         if hasattr(self, "palette_btn"):
             self.palette_btn.configure(image=self.icons["palette"])
+        self._refresh_button_Highlights()
 
     def _setup_popover_window(self):
         self.popover = ctk.CTkToplevel(self)
@@ -564,8 +526,8 @@ class ScreenPenHUD(ThemedMixin, ctk.CTkToplevel):
         self.popover.attributes("-topmost", True)
         self.popover.withdraw()
         self.popover_frame = self.styled(
-            ctk.CTkFrame(self.popover, corner_radius=10, border_width=1.5),
-            fg_color="bg_main", border_color="border",
+            ctk.CTkFrame(self.popover, corner_radius=RADIUS_CARD, border_width=1),
+            fg_color="bg_card", border_color="border",
         )
         self.popover_frame.pack(fill="both", expand=True)
 
@@ -575,18 +537,30 @@ class ScreenPenHUD(ThemedMixin, ctk.CTkToplevel):
         except Exception:
             return 1.0
 
+    def _px_font(self, size):
+        corr = getattr(ctk.ScalingTracker, "font_size_correction", 1.0)
+        return max(10, int(round(size * self._get_scaling() * corr)))
+
     def _setup_tooltip_window(self):
+        t = self.tm.get_theme()
         self.tooltip_win = tk.Toplevel(self)
         self.tooltip_win.overrideredirect(True)
         self.tooltip_win.attributes("-topmost", True)
-        self.tooltip_win.configure(bg="#0f172a")
-        px_font = max(11, int(round(12 * self._get_scaling() * getattr(ctk.ScalingTracker, "font_size_correction", 1.0))))
+        self.tooltip_win.configure(bg=t["border"])
+        family, weight = resolve_family("semibold", current_family(), sys.platform)
         self.tooltip_lbl = tk.Label(
-            self.tooltip_win, text="", bg="#0f172a", fg="#f8fafc",
-            font=("Segoe UI", -px_font, "bold"), padx=8, pady=3, relief="solid", bd=1
+            self.tooltip_win, text="", bg=t["bg_card"], fg=t["text_primary"],
+            font=(family, -self._px_font(13), weight), padx=10, pady=4, bd=0,
         )
-        self.tooltip_lbl.pack()
+        self.tooltip_lbl.pack(padx=1, pady=1)
         self.tooltip_win.withdraw()
+
+    def _restyle_tooltip(self):
+        if not hasattr(self, "tooltip_win"):
+            return
+        t = self.tm.get_theme()
+        self.tooltip_win.configure(bg=t["border"])
+        self.tooltip_lbl.configure(bg=t["bg_card"], fg=t["text_primary"])
 
     def _attach_tooltip(self, widget, text_fn):
         def _enter(_e):
@@ -596,8 +570,8 @@ class ScreenPenHUD(ThemedMixin, ctk.CTkToplevel):
             self.tooltip_lbl.configure(text=txt)
             self.tooltip_win.update_idletasks()
             actual_bar_w = max(self.winfo_width(), int(round(self.bar_width * self._get_scaling())))
-            rx = self.winfo_rootx() + actual_bar_w + 6
-            ry = widget.winfo_rooty() + 4
+            rx = self.winfo_rootx() + actual_bar_w + 8
+            ry = widget.winfo_rooty() + 6
             self.tooltip_win.geometry(f"+{rx}+{ry}")
             self.tooltip_win.deiconify()
             self.tooltip_win.lift()
@@ -626,25 +600,33 @@ class ScreenPenHUD(ThemedMixin, ctk.CTkToplevel):
         self._active_popover_name = name
         if name == "eraser":
             self._build_eraser_popover(self.popover_frame)
-            w, h = 230, 118
+            w, h = 260, 128
         elif name == "palette":
             self._build_palette_popover(self.popover_frame)
-            w, h = 248, 172
+            w, h = 292, 196
         elif name == "shapes":
             self._build_shapes_popover(self.popover_frame)
-            w, h = 216, 186
+            w, h = 296, 220
         elif name == "board":
             self._build_board_popover(self.popover_frame)
-            w, h = 210, 244
+            w, h = 232, 344
         else:
             return
 
         self.apply_theme()
         scale = self._get_scaling()
+        # Akıllı tahta ölçeğinde (yazı boyutu ayarı) içerik pencere ölçeğinden fazla büyür:
+        # panel, içeriğin istediği boyuttan küçük açılmasın.
+        try:
+            self.popover_frame.update_idletasks()
+            w = max(w, int(round(self.popover_frame.winfo_reqwidth() / scale)) + 2)
+            h = max(h, int(round(self.popover_frame.winfo_reqheight() / scale)) + 2)
+        except Exception:
+            pass
         actual_bar_w = max(self.winfo_width(), int(round(self.bar_width * scale)))
         actual_pop_w = int(round(w * scale))
         actual_pop_h = int(round(h * scale))
-        gap = max(6, int(round(6 * scale)))
+        gap = max(8, int(round(8 * scale)))
         px = self.winfo_rootx() + actual_bar_w + gap
         if px + actual_pop_w > self._get_screen_width() - 10:
             px = max(10, self.winfo_rootx() - actual_pop_w - gap)
@@ -654,150 +636,123 @@ class ScreenPenHUD(ThemedMixin, ctk.CTkToplevel):
         self.popover.lift()
         self._refresh_button_Highlights()
 
-    def _build_eraser_popover(self, parent):
+    def _pop_title(self, parent, text, right_text=None):
         head = ctk.CTkFrame(parent, fg_color="transparent")
-        head.pack(fill="x", padx=10, pady=(8, 2))
-        self.styled(ctk.CTkLabel(head, text="Silgi Boyutu", font=font(11, bold=True)), TEXT_PRIMARY).pack(side="left")
-        self.eraser_size_label = self.styled(
-            ctk.CTkLabel(head, text=f"{self.eraser_radius} px", font=font(11, bold=True)), TEXT_ACCENT
-        )
-        self.eraser_size_label.pack(side="right")
+        head.pack(fill="x", padx=14, pady=(12, 6))
+        self.styled(ctk.CTkLabel(head, text=text, font=font(13, bold=True)), TEXT_PRIMARY).pack(side="left")
+        if right_text is not None:
+            lbl = self.styled(ctk.CTkLabel(head, text=right_text, font=font(13)), TEXT_SECONDARY)
+            lbl.pack(side="right")
+            return lbl
+        return None
 
-        self.eraser_slider = ctk.CTkSlider(
-            parent, from_=8, to=90, number_of_steps=82, height=16, command=self._on_eraser_slider_change
+    def _pop_button(self, parent, text, command, selected=False, **kw):
+        opts = dict(text=text, height=32, corner_radius=RADIUS_BUTTON - 2, font=font(13, bold=selected),
+                    border_width=0 if selected else 1, command=command)
+        opts.update(kw)
+        return self.styled(ctk.CTkButton(parent, **opts), BTN_SELECTED if selected else BTN_SECONDARY)
+
+    def _build_eraser_popover(self, parent):
+        self.eraser_size_label = self._pop_title(parent, "Silgi boyutu", f"{self.eraser_radius} px")
+
+        self.eraser_slider = self.styled(
+            ctk.CTkSlider(parent, from_=8, to=90, number_of_steps=82, height=16,
+                          command=self._on_eraser_slider_change),
+            fg_color="paper_line", progress_color="accent", button_color="accent", button_hover_color="accent_hover",
         )
         self.eraser_slider.set(self.eraser_radius)
-        self.eraser_slider.pack(fill="x", padx=10, pady=(4, 6))
+        self.eraser_slider.pack(fill="x", padx=14, pady=(2, 10))
 
         btn_row = ctk.CTkFrame(parent, fg_color="transparent")
-        btn_row.pack(fill="x", padx=8, pady=(0, 8))
+        btn_row.pack(fill="x", padx=12, pady=(0, 12))
         for lbl, val in [("Küçük", 12), ("Orta", 26), ("Büyük", 48), ("Dev", 75)]:
-            b = self.styled(
-                ctk.CTkButton(
-                    btn_row, text=lbl, height=26, width=46, corner_radius=5, font=font(10, bold=True),
-                    border_width=1, command=lambda v=val: self.set_eraser_radius(v),
-                ),
-                BTN_INNER,
-            )
-            b.pack(side="left", expand=True, fill="x", padx=2)
+            self._pop_button(btn_row, lbl, lambda v=val: self.set_eraser_radius(v), width=52).pack(
+                side="left", expand=True, fill="x", padx=2)
 
     def _build_palette_popover(self, parent):
-        self.styled(
-            ctk.CTkLabel(parent, text="Renk Seçimi", font=font(11, bold=True)), TEXT_PRIMARY
-        ).pack(anchor="w", padx=10, pady=(8, 4))
+        t = self.tm.get_theme()
+        self._pop_title(parent, "Renk")
 
         grid = ctk.CTkFrame(parent, fg_color="transparent")
-        grid.pack(fill="x", padx=8, pady=2)
+        grid.pack(fill="x", padx=12, pady=(0, 4))
         self.color_buttons = {}
         for idx, (hex_col, _name) in enumerate(PALETTE):
+            is_cur = hex_col.lower() == self.current_color.lower()
             b = ctk.CTkButton(
-                grid, text="", width=28, height=26, corner_radius=6,
+                grid, text="", width=30, height=30, corner_radius=15,
                 fg_color=hex_col, hover_color=hex_col,
-                border_width=2.5 if hex_col.lower() == self.current_color.lower() else 1,
-                border_color="#38bdf8" if hex_col.lower() == self.current_color.lower() else "#64748b",
+                border_width=3 if is_cur else 1,
+                border_color=t["text_primary"] if is_cur else t["border"],
                 command=lambda c=hex_col: (self.select_color(c), self.close_popover()),
             )
             b.grid(row=0, column=idx, padx=2, pady=2)
             self.color_buttons[hex_col] = b
 
-        custom_b = self.styled(
-            ctk.CTkButton(
-                parent, text="Özel Renk Seç...", height=26, corner_radius=5, font=font(10, bold=True),
-                border_width=1, command=lambda: (self.close_popover(), self.pick_custom_color()),
-            ),
-            BTN_INNER,
-        )
-        custom_b.pack(fill="x", padx=10, pady=(4, 6))
-
         self.styled(
-            ctk.CTkLabel(parent, text="Kalem Kalınlığı", font=font(11, bold=True)), TEXT_PRIMARY
-        ).pack(anchor="w", padx=10, pady=(2, 4))
+            ctk.CTkButton(parent, text="Başka renk…", height=28, corner_radius=RADIUS_BUTTON - 2, font=font(13),
+                          anchor="w", command=lambda: (self.close_popover(), self.pick_custom_color())),
+            BTN_QUIET,
+        ).pack(fill="x", padx=12, pady=(0, 4))
 
+        self._pop_title(parent, "Kalınlık")
         w_row = ctk.CTkFrame(parent, fg_color="transparent")
-        w_row.pack(fill="x", padx=8, pady=(0, 8))
+        w_row.pack(fill="x", padx=12, pady=(0, 12))
         self.width_buttons = {}
         for lbl in THICKNESS_MAP:
             wb = ctk.CTkButton(
-                w_row, text=lbl, height=26, width=48, corner_radius=5, font=font(10, bold=True),
+                w_row, text=_sentence(lbl), height=32, width=52, corner_radius=RADIUS_BUTTON - 2, font=font(13),
                 border_width=1, command=lambda l=lbl: (self.select_thickness(l), self.close_popover()),
             )
             wb.pack(side="left", expand=True, fill="x", padx=2)
             self.width_buttons[lbl] = wb
 
     def _build_shapes_popover(self, parent):
-        self.styled(
-            ctk.CTkLabel(parent, text="Şekiller ve Kalemler", font=font(11, bold=True)), TEXT_PRIMARY
-        ).pack(anchor="w", padx=10, pady=(8, 4))
+        self._pop_title(parent, "Şekiller")
 
         items = [
-            ("line", "Düz Çizgi"),
-            ("arrow", "Ok Çizimi"),
+            ("line", "Çizgi"),
+            ("arrow", "Ok"),
             ("rect", "Dikdörtgen"),
-            ("oval", "Çember / Elips"),
+            ("oval", "Elips"),
             ("triangle", "Üçgen"),
-            ("marker", "Kesik Uçlu Kalem"),
-            ("laser", "Lazer İşaretçi"),
+            ("marker", "Tahta kalemi"),
+            ("laser", "Lazer işaretçi"),
         ]
         grid = ctk.CTkFrame(parent, fg_color="transparent")
-        grid.pack(fill="both", expand=True, padx=8, pady=(0, 8))
+        grid.pack(fill="both", expand=True, padx=10, pady=(0, 10))
         grid.grid_columnconfigure((0, 1), weight=1)
 
         for idx, (tid, title) in enumerate(items):
             r, c = divmod(idx, 2)
-            b = ctk.CTkButton(
-                grid,
-                text=title,
-                image=self.icons.get(tid),
-                compound="left",
-                anchor="w",
-                height=30,
-                corner_radius=6,
-                font=font(10, bold=True),
-                border_width=1,
-                command=lambda t=tid: (self.close_popover(), self.select_tool(t)),
+            b = self.styled(
+                ctk.CTkButton(
+                    grid, text=title, image=self.icons.get(tid), compound="left", anchor="w", height=34,
+                    corner_radius=RADIUS_BUTTON - 2, font=font(13),
+                    command=lambda t=tid: (self.close_popover(), self.select_tool(t)),
+                ),
+                BTN_QUIET, text_color="text_primary",
             )
             if idx == len(items) - 1:
-                b.grid(row=r, column=0, columnspan=2, padx=2, pady=2, sticky="ew")
+                b.grid(row=r, column=0, columnspan=2, padx=2, pady=1, sticky="ew")
             else:
-                b.grid(row=r, column=c, padx=2, pady=2, sticky="ew")
+                b.grid(row=r, column=c, padx=2, pady=1, sticky="ew")
 
     def _build_board_popover(self, parent):
-        self.styled(
-            ctk.CTkLabel(parent, text="Tahta Arka Planı", font=font(11, bold=True)), TEXT_PRIMARY
-        ).pack(anchor="w", padx=10, pady=(8, 4))
+        self._pop_title(parent, "Tahta")
 
         for mode in BOARD_MODES:
             is_cur = mode == self.board_mode
-            b = self.styled(
-                ctk.CTkButton(
-                    parent,
-                    text=f"✓ {mode}" if is_cur else mode,
-                    height=26,
-                    corner_radius=5,
-                    font=font(10, bold=True),
-                    border_width=1,
-                    command=lambda m=mode: (self.close_popover(), self.set_board_mode(m)),
-                ),
-                BTN_ACCENT if is_cur else BTN_INNER,
-            )
-            b.pack(fill="x", padx=10, pady=1.5)
+            self._pop_button(
+                parent, _sentence(mode), lambda m=mode: (self.close_popover(), self.set_board_mode(m)),
+                selected=is_cur,
+                anchor="w",
+            ).pack(fill="x", padx=12, pady=2)
 
-        curtain_txt = "Ekran Perdesini Kapat" if self.curtain_active else "Ekran Perdesini Aç"
-        cb = self.styled(
-            ctk.CTkButton(
-                parent,
-                text=curtain_txt,
-                image=self.icons["curtain"],
-                compound="left",
-                height=28,
-                corner_radius=5,
-                font=font(10, bold=True),
-                border_width=1,
-                command=lambda: (self.close_popover(), self.toggle_curtain()),
-            ),
-            BTN_ACCENT if self.curtain_active else BTN_INNER,
-        )
-        cb.pack(fill="x", padx=10, pady=(6, 8))
+        curtain_txt = "Perdeyi kaldır" if self.curtain_active else "Perdeyi indir"
+        self._pop_button(
+            parent, curtain_txt, lambda: (self.close_popover(), self.toggle_curtain()), selected=self.curtain_active,
+            image=self.icons["curtain"], compound="left", anchor="w",
+        ).pack(fill="x", padx=12, pady=(8, 12))
 
     # =========================================================================
     # ÇİZİM VE GİRİŞ KATMANLARI (Çift Katmanlı Mimari)
@@ -868,7 +823,7 @@ class ScreenPenHUD(ThemedMixin, ctk.CTkToplevel):
             try:
                 if win and win.winfo_exists() and win.state() != "withdrawn":
                     hwnd = user32.GetAncestor(win.winfo_id(), 2) or win.winfo_id()
-                    user32.SetWindowPos(hwnd, -1, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010)
+                    user32.SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010)
             except Exception:
                 pass
 
@@ -882,25 +837,159 @@ class ScreenPenHUD(ThemedMixin, ctk.CTkToplevel):
             pass
         self.after(450, self._start_topmost_watchdog)
 
-    def _ensure_topmost_lock(self):
+    def _run_dialog(self, fn, *args, **kwargs):
+        """
+        Kaydet / renk seç / onay diyaloglarını çizim katmanlarının ÜSTÜNDE gösterir:
+        bekçiyi askıya alır, tam ekran katmanların 'her zaman üstte' özelliğini geçici kaldırır.
+        """
+        layers = [w for w in (getattr(self, "draw_win", None), getattr(self, "input_win", None), self) if w]
+        input_was_visible = False
         try:
-            if self.draw_win.winfo_exists() and self.draw_win.state() != "withdrawn":
-                self.draw_win.attributes("-topmost", True)
-                self.draw_win.lift()
-                self._force_win32_hwnd_topmost(self.draw_win)
-            if self.input_win.winfo_exists() and self.input_win.state() != "withdrawn":
-                self.input_win.attributes("-topmost", True)
-                self.input_win.lift()
-                self._force_win32_hwnd_topmost(self.input_win)
-            if self.winfo_exists() and self.state() != "withdrawn":
-                self.attributes("-topmost", True)
-                self.lift()
-                self._force_win32_hwnd_topmost(self)
-            if hasattr(self, "popover") and self.popover.winfo_exists() and self.popover.state() != "withdrawn":
-                self.popover.attributes("-topmost", True)
-                self.popover.lift()
-                self._force_win32_hwnd_topmost(self.popover)
-            if self.on_raise_peers:
+            input_was_visible = self.input_win.winfo_exists() and self.input_win.state() != "withdrawn"
+            if input_was_visible:
+                self.input_win.withdraw()
+        except Exception:
+            pass
+        for w in layers:
+            try:
+                if w.winfo_exists():
+                    w.attributes("-topmost", False)
+            except Exception:
+                pass
+        kwargs.setdefault("parent", self)
+        try:
+            return run_modal(fn, *args, **kwargs)
+        finally:
+            try:
+                self._sync_layer_visibility()
+            except Exception:
+                pass
+
+    def has_drawings(self):
+        """Tahtada silinmemiş çizim/metin, tahta zemini veya perde var mı?"""
+        return bool(self.item_specs) or self.board_mode != "Şeffaf Ekran" or self.curtain_active
+
+    def confirm_discard_drawings(self):
+        """
+        Ana menüye dönmeden önce sorar. Dönüş True ise çizimler silinebilir.
+        Evet: ekran görüntüsü kaydet ve devam et, Hayır: kaydetmeden devam et, İptal: vazgeç.
+        """
+        if not self.item_specs:
+            return True
+        answer = self._run_dialog(
+            messagebox.askyesnocancel,
+            "Tahtadaki çizimler",
+            "Ana menüye dönünce tahtadaki çizimler silinecek.\n\n"
+            "Önce ekran görüntüsü olarak kaydedilsin mi?\n\n"
+            "Evet: kaydet ve devam et\nHayır: kaydetmeden devam et\nİptal: tahtada kal",
+        )
+        if answer is None:
+            return False
+        if answer:
+            return self.save_screenshot()
+        return True
+
+    def _visible_layer_stack(self):
+        """Üstten alta doğru olması gereken pencere sırası (yalnızca görünür olanlar)."""
+        stack = []
+        if hasattr(self, "popover"):
+            stack.append(self.popover)
+        if self.get_peer_windows:
+            try:
+                stack.extend(w for w in self.get_peer_windows() if w is not None)
+            except Exception:
+                pass
+        stack.extend([self, getattr(self, "input_win", None), getattr(self, "draw_win", None)])
+        out = []
+        for w in stack:
+            try:
+                if w is not None and w.winfo_exists() and w.state() != "withdrawn":
+                    out.append(w)
+            except Exception:
+                pass
+        return out
+
+    def _restack_win32(self, windows):
+        """
+        Pencereleri tek hamlede doğru sıraya dizer (en üstteki HWND_TOPMOST, diğerleri bir öncekinin
+        hemen altına). Sıra zaten doğruysa HİÇBİR ŞEY yapmaz. Eski yöntem her 450 ms'de tam ekran
+        tahtayı önce en öne alıp sonra çubuğu/çekmeceyi geri getirdiği için opak tahtada titreme oluyordu.
+        """
+        hwnds = []
+        for w in windows:
+            h = user32.GetAncestor(w.winfo_id(), 2) or w.winfo_id()
+            hwnds.append(h)
+        if not hwnds:
+            return
+
+        def _is_topmost(h):
+            return bool(user32.GetWindowLongW(h, -20) & 0x00000008)  # WS_EX_TOPMOST
+
+        def _prev(h):
+            return user32.GetWindow(h, 3)  # GW_HWNDPREV
+
+        # Bize ait ama sıraya karışmayan küçük pencereler (ipucu balonu) görmezden gelinir
+        ignored = set()
+        tip = getattr(self, "tooltip_win", None)
+        try:
+            if tip is not None and tip.winfo_exists():
+                ignored.add(user32.GetAncestor(tip.winfo_id(), 2) or tip.winfo_id())
+        except Exception:
+            pass
+
+        def _is_relevant(h):
+            """Görünür, DWM tarafından gizlenmemiş (cloaked) ve 1 pikselden büyük pencere mi?"""
+            if h in ignored or not user32.IsWindowVisible(h):
+                return False
+            try:
+                cloaked = ctypes.c_int(0)
+                ctypes.windll.dwmapi.DwmGetWindowAttribute(
+                    ctypes.c_void_p(h), 14, ctypes.byref(cloaked), ctypes.sizeof(cloaked)
+                )  # DWMWA_CLOAKED
+                if cloaked.value:
+                    return False
+            except Exception:
+                pass
+            rect = (ctypes.c_long * 4)()
+            if user32.GetWindowRect(h, rect) and (rect[2] - rect[0] <= 1 or rect[3] - rect[1] <= 1):
+                return False
+            return True
+
+        def _in_order():
+            if not all(_is_topmost(h) for h in hwnds):
+                return False
+            # En alttaki pencereden yukarı yürü: görünür pencereler tam olarak bizim sıramız olmalı
+            expected = list(reversed(hwnds[:-1]))  # alttan üste: input, çubuk, çekmece, popover
+            h = _prev(hwnds[-1])
+            while h:
+                if _is_relevant(h):
+                    if not expected or h != expected[0]:
+                        return False  # araya ya da en üste yabancı bir pencere girmiş
+                    expected.pop(0)
+                h = _prev(h)
+            return not expected
+
+        if _in_order():
+            return
+
+        flags = 0x0001 | 0x0002 | 0x0010  # NOSIZE | NOMOVE | NOACTIVATE
+        user32.SetWindowPos(hwnds[0], HWND_TOPMOST, 0, 0, 0, 0, flags)
+        for upper, lower in zip(hwnds, hwnds[1:]):
+            user32.SetWindowPos(lower, ctypes.c_void_p(upper), 0, 0, 0, 0, flags)
+
+    def _ensure_topmost_lock(self):
+        if modal_open():
+            return
+        try:
+            stack = self._visible_layer_stack()
+            if sys.platform == "win32" and user32:
+                self._restack_win32(stack)
+                return
+            # Linux/X11: alttan üste doğru yükselt (en üstte olması gereken en son)
+            for w in reversed(stack):
+                w.attributes("-topmost", True)
+                w.lift()
+            if self.on_raise_peers and not self.get_peer_windows:
                 self.on_raise_peers()
         except Exception:
             pass
@@ -925,6 +1014,9 @@ class ScreenPenHUD(ThemedMixin, ctk.CTkToplevel):
                 self.draw_win.lift()
             else:
                 self.draw_win.withdraw()
+                # Bir sonraki çizimde masaüstünün GÜNCEL görüntüsü alınsın (donmuş eski ekran kalmasın)
+                self.canvas.delete("linux_screen_bg")
+                self._linux_bg_photo = None
             self.input_win.withdraw()
             self._ensure_topmost_lock()
             return
@@ -959,154 +1051,118 @@ class ScreenPenHUD(ThemedMixin, ctk.CTkToplevel):
     # =========================================================================
     # DİKEY KOMPAKT İKON ÇUBUĞU ARAYÜZÜ
     # =========================================================================
+    def _draw_bar_grip(self):
+        """Üst tutamaç: 3x2 nokta ızgarası ve altında daralt/aç oku."""
+        t = self.tm.get_theme()
+        bg = t["bg_sidebar"]
+        g = self.drag_grip
+        g.delete("all")
+        g.configure(bg=bg)
+        gw, gh = int(g.cget("width")), int(g.cget("height"))
+        s = self._get_scaling()
+        r = max(1.2, 1.6 * s)
+        for col in (-1, 0, 1):
+            for row in (-1, 1):
+                cx = gw / 2 + col * 6 * s
+                cy = gh / 2 + row * 3 * s
+                g.create_oval(cx - r, cy - r, cx + r, cy + r, fill=t["text_muted"], outline="")
+
+        a = self.toggle_btn
+        a.delete("all")
+        a.configure(bg=bg)
+        aw, ah = int(a.cget("width")), int(a.cget("height"))
+        cx, cy = aw / 2, ah / 2
+        d = 5 * s
+        if self._is_collapsed:
+            pts = (cx - d, cy - d / 2, cx, cy + d / 2, cx + d, cy - d / 2)
+        else:
+            pts = (cx - d, cy + d / 2, cx, cy - d / 2, cx + d, cy + d / 2)
+        a.create_line(*pts, fill=t["text_primary"], width=max(2, int(round(2.2 * s))), capstyle="round",
+                      joinstyle="round")
+
+    def _tool_button(self, parent, icon_key, command, tip, width=44, height=40):
+        # Küçük (yan yana iki) düğmelerde büyük yarıçap genişliği zorlar; yarıçap boyuta göre seçilir
+        radius = RADIUS_BUTTON if width >= 40 else 4
+        btn = ctk.CTkButton(parent, text="", image=self.icons[icon_key], width=width, height=height,
+                            corner_radius=radius, border_width=0, command=command)
+        self._attach_tooltip(btn, tip)
+        return btn
+
     def _setup_ui(self):
         self.main_container = self.styled(
-            ctk.CTkFrame(self, corner_radius=12, border_width=1.5), fg_color="bg_main", border_color="border"
+            ctk.CTkFrame(self, corner_radius=RADIUS_CARD, border_width=1), fg_color="bg_main", border_color="border"
         )
         self.main_container.pack(fill="both", expand=True)
 
-        # 1. Üst Sürükleme ve Daraltma Başlığı (Her zaman görünür)
+        # 1. Üst tutamaç: taşıma noktaları + daralt/aç oku (her zaman görünür)
         self.top_bar = self.styled(
-            ctk.CTkFrame(self.main_container, height=48, corner_radius=10), fg_color="bg_sidebar"
+            ctk.CTkFrame(self.main_container, height=46, corner_radius=RADIUS_BUTTON), fg_color="bg_sidebar"
         )
-        self.top_bar.pack(side="top", fill="x", padx=3, pady=3)
+        self.top_bar.pack(side="top", fill="x", padx=4, pady=4)
         self.top_bar.pack_propagate(False)
 
-        self.drag_grip = self.styled(
-            ctk.CTkLabel(self.top_bar, text="::::", height=14, font=font(10, bold=True), cursor="fleur"),
-            TEXT_ACCENT,
-        )
-        self.drag_grip.pack(side="top", pady=(2, 0))
-        self._attach_tooltip(self.drag_grip, "Kalem Çubuğunu Taşı")
+        s = self._get_scaling()
+        self.drag_grip = tk.Canvas(self.top_bar, width=int(40 * s), height=int(14 * s), highlightthickness=0,
+                                   bd=0, cursor="fleur")
+        self.drag_grip.pack(side="top", pady=(int(3 * s), 0))
+        self._attach_tooltip(self.drag_grip, "Çubuğu taşı")
 
-        self.toggle_btn = self.styled(
-            ctk.CTkButton(
-                self.top_bar, text="▲", width=44, height=24, corner_radius=6,
-                font=font(11, bold=True), command=self.toggle_collapse,
-            ),
-            BTN_ACCENT,
-        )
-        self.toggle_btn.pack(side="top", padx=3, pady=(1, 2))
-        self._attach_tooltip(self.toggle_btn, lambda: "Kalem Çubuğunu Aç" if self._is_collapsed else "Kalem Çubuğunu Küçült")
+        self.toggle_btn = tk.Canvas(self.top_bar, width=int(40 * s), height=int(22 * s), highlightthickness=0,
+                                    bd=0, cursor="hand2")
+        self.toggle_btn.pack(side="top")
+        self.toggle_btn.bind("<Button-1>", lambda _e: self.toggle_collapse())
+        self._attach_tooltip(self.toggle_btn, lambda: "Çubuğu aç" if self._is_collapsed else "Çubuğu küçült")
+        self._draw_bar_grip()
 
-        # 2. Dikey İkon Listesi (Küçültüldüğünde gizlenir)
+        # 2. Dikey araç listesi (küçültülünce gizlenir)
         self.content_panel = ctk.CTkFrame(self.main_container, fg_color="transparent")
-        self.content_panel.pack(side="top", fill="both", expand=True, padx=4, pady=(0, 4))
+        self.content_panel.pack(side="top", fill="both", expand=True, padx=2, pady=(0, 4))
 
         self.tool_buttons = {}
-
-        # Ana çizim araçları (Dikey)
         primary_tools = [
-            ("hand", "hand", "Fare / Gezinme Modu", lambda: self._on_primary_tool_click("hand")),
-            ("pen", "pen", "Kalem (Tekrar tıkla: Renk & Boyut)", lambda: self._on_pen_button_click("pen")),
-            ("highlighter", "highlighter", "Fosforlu Kalem", lambda: self._on_pen_button_click("highlighter")),
-            ("eraser", "eraser", lambda: f"Bölgesel Silgi ({self.eraser_radius} px) - Tıkla: Boyut Ayarla", self._on_eraser_button_click),
-            ("shapes", "shapes", "Şekiller, Ok, Tahta Kalemi ve Lazer", self._on_shapes_button_click),
-            ("text", "text", "Metin Yazma Aracı", lambda: self._on_primary_tool_click("text")),
+            ("hand", "Fare", lambda: self._on_primary_tool_click("hand")),
+            ("pen", "Kalem (tekrar basınca renk ve kalınlık)", lambda: self._on_pen_button_click("pen")),
+            ("highlighter", "Fosforlu kalem", lambda: self._on_pen_button_click("highlighter")),
+            ("eraser", lambda: f"Silgi ({self.eraser_radius} px)", self._on_eraser_button_click),
+            ("shapes", "Şekiller, ok ve lazer", self._on_shapes_button_click),
+            ("text", "Yazı", lambda: self._on_primary_tool_click("text")),
         ]
-
-        for tid, icon_key, tip, cmd in primary_tools:
-            btn = ctk.CTkButton(
-                self.content_panel,
-                text="",
-                image=self.icons[icon_key],
-                width=44,
-                height=38,
-                corner_radius=8,
-                border_width=1.5,
-                command=cmd,
-            )
-            btn.pack(side="top", pady=2)
-            self._attach_tooltip(btn, tip)
+        for tid, tip, cmd in primary_tools:
+            btn = self._tool_button(self.content_panel, tid, cmd, tip)
+            btn.pack(side="top", pady=1)
             self.tool_buttons[tid] = btn
 
-        # Ayırıcı çizgi
-        sep1 = self.styled(ctk.CTkFrame(self.content_panel, height=2), fg_color="border")
-        sep1.pack(fill="x", padx=4, pady=3)
+        self.styled(ctk.CTkFrame(self.content_panel, height=1, corner_radius=0), fg_color="border").pack(
+            fill="x", padx=8, pady=5)
 
-        # Açılır Pencere Butonları: Renk/Boyut & Tahta/Perde
-        self.palette_btn = self.styled(
-            ctk.CTkButton(
-                self.content_panel,
-                text="",
-                image=self.icons["palette"],
-                width=44,
-                height=36,
-                corner_radius=8,
-                border_width=1.5,
-                command=lambda: self.toggle_popover("palette", self.palette_btn),
-            ),
-            BTN_INNER,
+        self.palette_btn = self._tool_button(
+            self.content_panel, "palette", lambda: self.toggle_popover("palette", self.palette_btn),
+            lambda: f"Renk ve kalınlık ({_sentence(self.thickness_label).lower()})", height=38,
         )
-        self.palette_btn.pack(side="top", pady=2)
-        self._attach_tooltip(self.palette_btn, lambda: f"Renk ve Kalem Kalınlığı ({self.thickness_label})")
+        self.palette_btn.pack(side="top", pady=1)
 
-        self.board_btn = self.styled(
-            ctk.CTkButton(
-                self.content_panel,
-                text="",
-                image=self.icons["board"],
-                width=44,
-                height=36,
-                corner_radius=8,
-                border_width=1.5,
-                command=lambda: self.toggle_popover("board", self.board_btn),
-            ),
-            BTN_INNER,
+        self.board_btn = self._tool_button(
+            self.content_panel, "board", lambda: self.toggle_popover("board", self.board_btn),
+            lambda: f"Tahta: {_sentence(self.board_mode).lower()}", height=38,
         )
-        self.board_btn.pack(side="top", pady=2)
-        self._attach_tooltip(self.board_btn, lambda: f"Tahta Modu ({self.board_mode}) ve Ekran Perdesi")
+        self.board_btn.pack(side="top", pady=1)
 
-        # Ayırıcı çizgi
-        sep2 = self.styled(ctk.CTkFrame(self.content_panel, height=2), fg_color="border")
-        sep2.pack(fill="x", padx=4, pady=3)
+        self.styled(ctk.CTkFrame(self.content_panel, height=1, corner_radius=0), fg_color="border").pack(
+            fill="x", padx=8, pady=5)
 
-        # Alt Hızlı Eylemler: Geri Al & İleri Al yan yana (2 küçük ikon), Kamera ve Tümünü Sil
-        ur_row = ctk.CTkFrame(self.content_panel, fg_color="transparent")
-        ur_row.pack(fill="x", pady=1)
-
-        self.undo_btn = self.styled(
-            ctk.CTkButton(
-                ur_row, text="", image=self.icons["undo"], width=21, height=28,
-                corner_radius=6, border_width=1, command=self.undo_last,
-            ),
-            BTN_INNER,
-        )
-        self.undo_btn.pack(side="left", expand=True, padx=(0, 1))
-        self._attach_tooltip(self.undo_btn, "Geri Al")
-
-        self.redo_btn = self.styled(
-            ctk.CTkButton(
-                ur_row, text="", image=self.icons["redo"], width=21, height=28,
-                corner_radius=6, border_width=1, command=self.redo_last,
-            ),
-            BTN_INNER,
-        )
-        self.redo_btn.pack(side="right", expand=True, padx=(1, 0))
-        self._attach_tooltip(self.redo_btn, "İleri Al")
-
-        act_row = ctk.CTkFrame(self.content_panel, fg_color="transparent")
-        act_row.pack(fill="x", pady=2)
-
-        self.shot_btn = self.styled(
-            ctk.CTkButton(
-                act_row, text="", image=self.icons["camera"], width=21, height=28,
-                corner_radius=6, border_width=1, command=self.save_screenshot,
-            ),
-            BTN_INNER,
-        )
-        self.shot_btn.pack(side="left", expand=True, padx=(0, 1))
-        self._attach_tooltip(self.shot_btn, "Ekran Görüntüsü Kaydet")
-
-        self.clear_btn = self.styled(
-            ctk.CTkButton(
-                act_row, text="", image=self.icons["trash"], width=21, height=28,
-                corner_radius=6, command=self.clear_all,
-            ),
-            BTN_DANGER_SOFT,
-        )
-        self.clear_btn.pack(side="right", expand=True, padx=(1, 0))
-        self._attach_tooltip(self.clear_btn, "Tüm Çizimleri Temizle")
+        # Alt hızlı eylemler: geri al / yinele, ekran görüntüsü / temizle (2x2 ızgara; grid dar alanda
+        # sütunları eşit küçültür, pack ise ilk düğmeye tam yer verip ikinciyi dışarı iterdi)
+        quick = ctk.CTkFrame(self.content_panel, fg_color="transparent")
+        quick.pack(fill="x", padx=0, pady=1)
+        quick.grid_columnconfigure((0, 1), weight=1, uniform="quick")
+        self.undo_btn = self._tool_button(quick, "undo", self.undo_last, "Geri al", width=20, height=30)
+        self.redo_btn = self._tool_button(quick, "redo", self.redo_last, "Yinele", width=20, height=30)
+        self.shot_btn = self._tool_button(quick, "camera", self.save_screenshot, "Ekran görüntüsü kaydet",
+                                          width=20, height=30)
+        self.clear_btn = self._tool_button(quick, "trash", self.clear_all, "Bütün çizimleri sil",
+                                           width=20, height=30)
+        for i, b in enumerate((self.undo_btn, self.redo_btn, self.shot_btn, self.clear_btn)):
+            b.grid(row=i // 2, column=i % 2, padx=0, pady=1, sticky="ew")
 
     def _on_primary_tool_click(self, tool_id: str):
         self.close_popover()
@@ -1236,11 +1292,9 @@ class ScreenPenHUD(ThemedMixin, ctk.CTkToplevel):
             else:
                 _place_at_height(target_h)
                 self._is_animating_slide = False
-                if self._is_collapsed:
-                    self.toggle_btn.configure(text="▼")
-                else:
-                    self.content_panel.pack(side="top", fill="both", expand=True, padx=4, pady=(0, 4))
-                    self.toggle_btn.configure(text="▲")
+                if not self._is_collapsed:
+                    self.content_panel.pack(side="top", fill="both", expand=True, padx=2, pady=(0, 4))
+                self._draw_bar_grip()
                 self._sync_layer_visibility()
 
         _step_anim()
@@ -1328,13 +1382,15 @@ class ScreenPenHUD(ThemedMixin, ctk.CTkToplevel):
             self._clear_eraser_cursor()
         self._refresh_button_Highlights()
         self._sync_layer_visibility()
+        if self._active_text_entry is not None:
+            self._sync_active_text_preview()
         self.sound.play_tick()
 
     def pick_custom_color(self):
-        was_input = self.input_win.state() != "withdrawn"
-        if was_input:
-            self.input_win.withdraw()
-        color = colorchooser.askcolor(initialcolor=self.current_color, title="Akıllı Tahta Kalemi - Özel Renk Seç")[1]
+        result = self._run_dialog(
+            colorchooser.askcolor, initialcolor=self.current_color, title="Kalem rengi"
+        )
+        color = result[1] if result else None
         if color:
             self.select_color(color)
         else:
@@ -1429,6 +1485,8 @@ class ScreenPenHUD(ThemedMixin, ctk.CTkToplevel):
         self._redraw_curtain()
         self._refresh_button_Highlights()
         self._sync_layer_visibility()
+        if self._active_text_entry is not None:
+            self._sync_active_text_preview()
         self.sound.play_tick()
 
     def _redraw_curtain(self):
@@ -1439,16 +1497,22 @@ class ScreenPenHUD(ThemedMixin, ctk.CTkToplevel):
         sh = self.winfo_screenheight()
         scale = self._get_scaling()
         cy = max(int(60 * scale), min(sh - int(40 * scale), self.curtain_y))
-        self.canvas.create_rectangle(0, cy, sw, sh, fill="#0f172a", outline="#38bdf8", width=3, tags=("curtain_layer",))
-        hw = int(round(48 * scale))
-        hh = int(round(16 * scale))
-        self.canvas.create_oval(
-            sw // 2 - hw, cy - hh, sw // 2 + hw, cy + hh,
-            fill="#0284c7", outline="#ffffff", width=2, tags=("curtain_layer",)
+        # Perde: koyu mürekkep tonunda düz yüzey, üstünde kâğıt renginde tutma hapı
+        self.canvas.create_rectangle(0, cy, sw, sh, fill="#1F2A37", outline="#1F2A37", width=1,
+                                     tags=("curtain_layer",))
+        hw = int(round(74 * scale))
+        hh = int(round(18 * scale))
+        self.canvas.create_rectangle(
+            sw // 2 - hw + hh, cy - hh, sw // 2 + hw - hh, cy + hh,
+            fill="#FBF7EF", outline="#FBF7EF", tags=("curtain_layer",)
         )
-        px_f = max(10, int(round(11 * scale * getattr(ctk.ScalingTracker, "font_size_correction", 1.0))))
+        for sx in (sw // 2 - hw + hh, sw // 2 + hw - hh):
+            self.canvas.create_oval(sx - hh, cy - hh, sx + hh, cy + hh, fill="#FBF7EF", outline="#FBF7EF",
+                                    tags=("curtain_layer",))
+        family, weight = resolve_family("bold", current_family(), sys.platform)
         self.canvas.create_text(
-            sw // 2, cy, text="PERDEYİ SÜRÜKLE", fill="#ffffff", font=("Segoe UI", -px_f, "bold"), tags=("curtain_layer",)
+            sw // 2, cy, text="Perdeyi sürükle", fill="#1F2A37", font=(family, -self._px_font(13), weight),
+            tags=("curtain_layer",)
         )
 
     # =========================================================================
@@ -1580,7 +1644,10 @@ class ScreenPenHUD(ThemedMixin, ctk.CTkToplevel):
             return
 
         if self.current_tool == "text":
-            self._spawn_text_input(event.x, event.y)
+            if self._active_text_entry is not None:
+                self._commit_active_text()
+            else:
+                self._spawn_text_input(event.x, event.y)
             return
 
         self._commit_active_text()
@@ -1638,9 +1705,10 @@ class ScreenPenHUD(ThemedMixin, ctk.CTkToplevel):
 
         if self.current_tool in ("pen", "highlighter", "marker"):
             if self._last_x is not None and self._last_y is not None:
-                if math.hypot(event.x - self._last_x, event.y - self._last_y) < 2.5:
-                    return
                 w = self._effective_stroke_width()
+                # Çok kısa hareketleri birleştir: uzun derslerde tuval öğe sayısı (ve silgi/geri al yükü) azalır
+                if math.hypot(event.x - self._last_x, event.y - self._last_y) < max(3.5, w * 0.6):
+                    return
                 cap = "projecting" if self.current_tool == "marker" else "round"
                 opts = {
                     "fill": self.current_color,
@@ -1650,7 +1718,9 @@ class ScreenPenHUD(ThemedMixin, ctk.CTkToplevel):
                 }
                 if self.current_tool == "highlighter":
                     opts["stipple"] = "gray50"
-                new_ids = self._add_subdivided_line(self._last_x, self._last_y, event.x, event.y, opts, step_px=9.0)
+                new_ids = self._add_subdivided_line(
+                    self._last_x, self._last_y, event.x, event.y, opts, step_px=max(12.0, w * 1.5)
+                )
                 self.current_stroke_ids.extend(new_ids)
             self._last_x, self._last_y = event.x, event.y
             return
@@ -1780,54 +1850,213 @@ class ScreenPenHUD(ThemedMixin, ctk.CTkToplevel):
     def _spawn_text_input(self, x, y):
         self._commit_active_text()
         scale = self._get_scaling()
-        font_sz = max(16, int(round(self.current_width * 4.2 * scale)))
+        font_sz = max(18, int(round(self.current_width * 4.2 * scale)))
+        family, weight = resolve_family("bold", current_family(), sys.platform)
+        font_spec = (family, -font_sz, weight)
+        tk_font = tkfont.Font(family=family, size=-font_sz, weight=weight)
+        line_h = max(font_sz + 4, int(tk_font.metrics("linespace")))
+
         target_win = self.draw_win if sys.platform != "win32" else self.input_win
-        entry = tk.Entry(
+        editor = tk.Text(
             target_win,
-            font=("Segoe UI", -font_sz, "bold"),
-            fg=self.current_color if self.current_color != "#ffffff" else "#0f172a",
-            bg="#ffffff",
-            insertbackground="#0284c7",
-            relief="solid",
-            bd=2,
-            width=24,
+            width=1,
+            height=1,
+            font=tk_font,
+            wrap="none",
+            undo=True,
+            bd=0,
+            highlightthickness=0,
         )
-        entry.place(x=x, y=y)
-        entry.focus_set()
-        self._active_text_entry = (entry, x, y, font_sz)
-        entry.bind("<Return>", lambda _e: self._commit_active_text())
-        entry.bind("<Escape>", lambda _e: self._cancel_active_text())
+        if sys.platform != "win32":
+            editor.place(x=-24, y=-24, width=1, height=1)
+        else:
+            editor.place(x=0, y=0, width=1, height=1)
+
+        box_id = self.canvas.create_rectangle(
+            x - 6, y - 6, x + int(84 * scale), y + line_h + 6,
+            outline="#38bdf8", dash=(4, 4), width=1.5, tags=("text_live",),
+        )
+        text_id = self.canvas.create_text(
+            x, y, text="", fill=self.current_color, anchor="nw", justify="left",
+            font=font_spec, tags=("text_live",),
+        )
+        caret_id = self.canvas.create_line(
+            x, y + 2, x, y + line_h - 2,
+            fill=self.current_color, width=max(2, int(font_sz * 0.08)), tags=("text_live",),
+        )
+
+        self._active_text_entry = {
+            "editor": editor,
+            "x": x,
+            "y": y,
+            "font_sz": font_sz,
+            "font_spec": font_spec,
+            "tk_font": tk_font,
+            "line_h": line_h,
+            "scale": scale,
+            "box_id": box_id,
+            "text_id": text_id,
+            "caret_id": caret_id,
+            "caret_on": True,
+        }
+
+        def _schedule_sync(_e=None):
+            self.after_idle(self._sync_active_text_preview)
+
+        editor.bind("<Key>", _schedule_sync)
+        editor.bind("<KeyRelease>", _schedule_sync)
+        editor.bind("<ButtonRelease-1>", _schedule_sync)
+        editor.bind("<<Paste>>", _schedule_sync)
+        editor.bind("<Escape>", lambda _e: (self._cancel_active_text(), "break")[1])
+
+        try:
+            target_win.lift()
+            editor.focus_force()
+            self.after(20, lambda: editor.winfo_exists() and editor.focus_force())
+        except Exception:
+            editor.focus_set()
+
+        self._sync_active_text_preview()
+        self._schedule_text_caret_blink()
+
+    def _collect_live_text_bboxes(self, st: dict) -> list:
+        bboxes = []
+        for k in ("box_id", "text_id", "caret_id"):
+            iid = st.get(k)
+            if iid:
+                try:
+                    bb = self.canvas.bbox(iid)
+                    if bb:
+                        bboxes.append(bb)
+                except Exception:
+                    pass
+        return bboxes
+
+    def _sync_active_text_preview(self):
+        st = self._active_text_entry
+        if not st:
+            return
+        editor = st["editor"]
+        if not editor.winfo_exists():
+            return
+
+        old_bboxes = self._collect_live_text_bboxes(st)
+        raw = editor.get("1.0", "end-1c")
+        x, y = st["x"], st["y"]
+        tk_font = st["tk_font"]
+        line_h = st["line_h"]
+
+        self.canvas.itemconfigure(st["text_id"], text=raw, fill=self.current_color)
+
+        lines = raw.split("\n")
+        try:
+            ins = editor.index("insert")
+            li_s, ci_s = ins.split(".")
+            li, ci = max(1, int(li_s)), max(0, int(ci_s))
+        except Exception:
+            li, ci = len(lines), len(lines[-1]) if lines else 0
+
+        cur_line_txt = lines[li - 1][:ci] if 1 <= li <= len(lines) else ""
+        cx = x + tk_font.measure(cur_line_txt)
+        cy1 = y + (li - 1) * line_h + 2
+        cy2 = cy1 + line_h - 4
+        st["caret_on"] = True
+        self.canvas.coords(st["caret_id"], cx, cy1, cx, cy2)
+        self.canvas.itemconfigure(st["caret_id"], fill=self.current_color, state="normal")
+
+        max_w = max([tk_font.measure(ln) for ln in lines] + [int(80 * st["scale"])])
+        tot_h = max(line_h, len(lines) * line_h)
+        pad = 6
+        self.canvas.coords(st["box_id"], x - pad, y - pad, x + max_w + pad + 6, y + tot_h + pad)
+        self.canvas.tag_raise("text_live")
+
+        if old_bboxes:
+            self._invalidate_draw_bboxes(old_bboxes)
+
+    def _schedule_text_caret_blink(self):
+        if self._text_blink_id is not None:
+            try:
+                self.after_cancel(self._text_blink_id)
+            except Exception:
+                pass
+            self._text_blink_id = None
+        if not self._active_text_entry:
+            return
+
+        def _toggle():
+            self._text_blink_id = None
+            st = self._active_text_entry
+            if not st:
+                return
+            st["caret_on"] = not st["caret_on"]
+            old_bb = []
+            try:
+                bb = self.canvas.bbox(st["caret_id"])
+                if bb:
+                    old_bb.append(bb)
+                self.canvas.itemconfigure(
+                    st["caret_id"],
+                    state="normal" if st["caret_on"] else "hidden",
+                )
+            except Exception:
+                return
+            if not st["caret_on"] and old_bb:
+                self._invalidate_draw_bboxes(old_bb)
+            self._text_blink_id = self.after(480, _toggle)
+
+        self._text_blink_id = self.after(480, _toggle)
+
+    def _cleanup_live_text(self, st: dict):
+        if self._text_blink_id is not None:
+            try:
+                self.after_cancel(self._text_blink_id)
+            except Exception:
+                pass
+            self._text_blink_id = None
+
+        old_bboxes = self._collect_live_text_bboxes(st)
+        try:
+            self.canvas.delete("text_live")
+        except Exception:
+            pass
+        if old_bboxes:
+            self._invalidate_draw_bboxes(old_bboxes)
+        try:
+            if st["editor"].winfo_exists():
+                st["editor"].destroy()
+        except Exception:
+            pass
 
     def _commit_active_text(self):
         if not self._active_text_entry:
             return
-        entry, x, y, font_sz = self._active_text_entry
+        st = self._active_text_entry
         self._active_text_entry = None
         try:
-            txt = entry.get().strip()
-            entry.destroy()
-            if txt:
+            txt = st["editor"].get("1.0", "end-1c").rstrip("\n")
+            x, y, font_spec = st["x"], st["y"], st["font_spec"]
+            self._cleanup_live_text(st)
+            if txt.strip():
                 opts = {
                     "text": txt,
                     "fill": self.current_color,
                     "anchor": "nw",
-                    "font": ("Segoe UI", -font_sz, "bold"),
+                    "justify": "left",
+                    "font": font_spec,
                 }
                 item_id = self._register_canvas_item("text", [x, y], opts)
                 self.undo_stack.append(("draw", [self.item_specs[item_id]]))
                 self.redo_stack.clear()
+                self.sound.play_tick()
         except Exception:
-            pass
+            self._cleanup_live_text(st)
 
     def _cancel_active_text(self):
         if not self._active_text_entry:
             return
-        entry, *_ = self._active_text_entry
+        st = self._active_text_entry
         self._active_text_entry = None
-        try:
-            entry.destroy()
-        except Exception:
-            pass
+        self._cleanup_live_text(st)
 
     @staticmethod
     def _point_to_segment_dist(px, py, x1, y1, x2, y2) -> float:
@@ -2017,31 +2246,38 @@ class ScreenPenHUD(ThemedMixin, ctk.CTkToplevel):
         raise RuntimeError("Ekran yakalama modülü bulunamadı.")
 
     def save_screenshot(self):
+        """Ekranın (çizimlerle birlikte) görüntüsünü PNG olarak kaydeder. Kaydedildiyse True döner."""
         try:
             self.close_popover()
             self.withdraw()
-            self.update_idletasks()
+            self.update()
             png_bytes = self._capture_screen_png_bytes()
-            self.deiconify()
-            self._ensure_topmost_lock()
-
-            desktop = os.path.join(os.path.expanduser("~"), "Desktop")
-            default_name = f"Novaboard_Tahta_{datetime.now().strftime('%Y%m%d_%H%M%S')}.png"
-            save_path = filedialog.asksaveasfilename(
-                parent=self,
-                title="Tahta Ekran Görüntüsünü Kaydet",
-                initialdir=desktop if os.path.exists(desktop) else os.path.expanduser("~"),
-                initialfile=default_name,
-                defaultextension=".png",
-                filetypes=[("PNG Görseli", "*.png")],
-            )
-            if save_path:
-                with open(save_path, "wb") as f:
-                    f.write(png_bytes)
-                messagebox.showinfo("Kaydedildi", f"Ekran görüntüsü kaydedildi:\n{save_path}", parent=self)
         except Exception as e:
             self.deiconify()
-            messagebox.showwarning("Uyarı", f"Ekran görüntüsü alınamadı: {e}", parent=self)
+            self._run_dialog(messagebox.showwarning, "Ekran görüntüsü alınamadı", str(e))
+            return False
+        self.deiconify()
+
+        desktop = os.path.join(os.path.expanduser("~"), "Desktop")
+        default_name = f"Novaboard_Tahta_{datetime.now().strftime('%Y%m%d_%H%M%S')}.png"
+        save_path = self._run_dialog(
+            filedialog.asksaveasfilename,
+            title="Ekran görüntüsünü kaydet",
+            initialdir=desktop if os.path.exists(desktop) else os.path.expanduser("~"),
+            initialfile=default_name,
+            defaultextension=".png",
+            filetypes=[("PNG Görseli", "*.png")],
+        )
+        if not save_path:
+            return False
+        try:
+            with open(save_path, "wb") as f:
+                f.write(png_bytes)
+        except Exception as e:
+            self._run_dialog(messagebox.showwarning, "Kaydedilemedi", str(e))
+            return False
+        self._run_dialog(messagebox.showinfo, "Kaydedildi", f"Ekran görüntüsü kaydedildi:\n{save_path}")
+        return True
 
     # =========================================================================
     # TEMA VE VURGU GÜNCELLEMESİ
@@ -2050,41 +2286,56 @@ class ScreenPenHUD(ThemedMixin, ctk.CTkToplevel):
         t = self.tm.get_theme()
         shape_selected = self.current_tool in (*SHAPE_TOOLS, "marker")
 
+        # Seçili araç: mercan zemin + beyaz simge. Diğerleri zeminsiz, üzerine gelince açık ton.
         for tid, btn in getattr(self, "tool_buttons", {}).items():
             is_sel = (tid == self.current_tool) or (tid == "shapes" and shape_selected)
             btn.configure(
-                fg_color=t["accent"] if is_sel else t["bg_card_inner"],
-                hover_color=t["accent_hover"] if is_sel else t["bg_hover"],
-                border_color=t["accent"] if is_sel else t["border"],
+                image=self.icons_sel[tid] if is_sel else self.icons[tid],
+                fg_color=t["action"] if is_sel else "transparent",
+                hover_color=t["action_hover"] if is_sel else t["bg_hover"],
             )
 
+        # Açılır panel düğmeleri ve tahta modu: açık zeminle belirtilir
         if hasattr(self, "palette_btn"):
             is_pal = self._active_popover_name == "palette"
-            self.palette_btn.configure(
-                fg_color=t["accent"] if is_pal else t["bg_card_inner"],
-                border_color=t["accent"] if is_pal else t["border"],
-            )
+            self.palette_btn.configure(fg_color=t["bg_hover"] if is_pal else "transparent", hover_color=t["bg_hover"])
 
         if hasattr(self, "board_btn"):
             is_brd = self._active_popover_name == "board" or self.board_mode != "Şeffaf Ekran" or self.curtain_active
-            self.board_btn.configure(
-                fg_color=t["accent"] if is_brd else t["bg_card_inner"],
-                border_color=t["accent"] if is_brd else t["border"],
-            )
+            self.board_btn.configure(fg_color=t["bg_hover"] if is_brd else "transparent", hover_color=t["bg_hover"])
+
+        for b in (getattr(self, "undo_btn", None), getattr(self, "redo_btn", None), getattr(self, "shot_btn", None)):
+            if b is not None:
+                b.configure(fg_color="transparent", hover_color=t["bg_hover"])
+        if hasattr(self, "clear_btn"):
+            self.clear_btn.configure(fg_color="transparent", hover_color=t["danger_bg"])
 
         for lbl, btn in getattr(self, "width_buttons", {}).items():
             if btn.winfo_exists():
                 is_sel = lbl == self.thickness_label
                 btn.configure(
-                    fg_color=t["accent"] if is_sel else t["bg_card_inner"],
+                    fg_color=t["accent"] if is_sel else t["bg_card"],
                     hover_color=t["accent_hover"] if is_sel else t["bg_hover"],
                     text_color=t["accent_text"] if is_sel else t["text_primary"],
                     border_color=t["accent"] if is_sel else t["border"],
+                    font=font(13, bold=is_sel),
                 )
 
     def apply_theme(self):
         try:
             super().apply_theme()
+            if getattr(self, "_icon_ink", None) != self.tm.get_theme()["text_primary"]:
+                self._build_icons()
+                if hasattr(self, "palette_btn"):
+                    self.palette_btn.configure(image=self.icons["palette"])
+                    self.board_btn.configure(image=self.icons["board"])
+                    self.undo_btn.configure(image=self.icons["undo"])
+                    self.redo_btn.configure(image=self.icons["redo"])
+                    self.shot_btn.configure(image=self.icons["camera"])
+                    self.clear_btn.configure(image=self.icons["trash"])
+            if hasattr(self, "drag_grip"):
+                self._draw_bar_grip()
+            self._restyle_tooltip()
             self._refresh_button_Highlights()
         except Exception:
             pass

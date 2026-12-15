@@ -10,6 +10,7 @@ for _pyi_key in list(os.environ.keys()):
         os.environ.pop(_pyi_key, None)
 
 import customtkinter as ctk
+from tkinter import messagebox
 
 APP_ID = "novaboard.smartboard.assistant.v1.0"
 
@@ -30,6 +31,7 @@ if sys.platform == "win32":
 from data_manager import DataManager
 from sound_effects import SoundPlayer
 from theme_manager import ThemeManager
+import ui_kit
 from main_window import MainWindow
 from drawer_hud import DrawerHUD
 from screen_pen import ScreenPenHUD
@@ -54,19 +56,9 @@ class NovaboardApp:
         self.sound = SoundPlayer(self.dm)
         self.theme_mgr = ThemeManager(self.dm)
 
-        # 1. Yazı tipi ailesini global olarak uygula
-        font_family = self.dm.get_setting("font_family", "Inter")
-        if sys.platform != "win32" and font_family in ("Segoe UI", "Inter"):
-            font_family = None
-        if font_family:
-            orig_font_init = ctk.CTkFont.__init__
-
-            def _custom_font_init(font_self, family=None, *args, **kwargs):
-                if family is None or family in ("Segoe UI", "Inter"):
-                    family = font_family
-                return orig_font_init(font_self, family=family, *args, **kwargs)
-
-            ctk.CTkFont.__init__ = _custom_font_init
+        # 1. Programla gelen Nunito'yu yükle ve öğretmenin seçtiği yazı ailesini uygula
+        ui_kit.load_app_fonts()
+        ui_kit.set_user_font_family(self.dm.get_setting("font_family", "Nunito"))
 
         # 2. Arayüz ölçeğini ve temayı uygula (pencere ve bileşen ölçeği senkronize)
         scale_choice = self.dm.get_setting("font_size_scale", "Standart")
@@ -75,6 +67,8 @@ class NovaboardApp:
         ctk.set_window_scaling(user_scale)
         ctk.set_appearance_mode(self.theme_mgr.get_theme()["appearance_mode"])
         ctk.set_default_color_theme("blue")
+        # Aile belirtilmeden oluşturulan her CTkFont da aynı yazıyı kullansın
+        ctk.ThemeManager.theme["CTkFont"]["family"] = ui_kit.current_family()
 
         self.drawer_hud = None
         self.screen_pen = None
@@ -88,17 +82,23 @@ class NovaboardApp:
         self.main_window.protocol("WM_DELETE_WINDOW", self.on_main_close)
         self.main_window.bind("<FocusIn>", self._on_main_window_focus)
 
+        # Veri dosyası bozuk bulunup yedekten dönüldüyse öğretmeni bilgilendir
+        if getattr(self.dm, "load_warning", ""):
+            self.main_window.after(
+                600,
+                lambda: messagebox.showwarning("Veri Dosyası", self.dm.load_warning, parent=self.main_window),
+            )
+
         # 3. Arka planda sessiz otomatik güncelleme kontrolü (In-App Auto-Updater)
-        self.auto_updater = AutoUpdater(self.main_window)
+        self.auto_updater = AutoUpdater(self.main_window, data_manager=self.dm)
         self.auto_updater.schedule_check(delay_ms=2500)
 
     def _on_main_window_focus(self, event):
+        # Ana pencere odak aldığında kalem çubuğunu gizle; tahtadaki çizimler varsa ASLA sessizce silme
         if event.widget is self.main_window:
-            if self.screen_pen and self.screen_pen.winfo_exists():
+            if self.screen_pen and self.screen_pen.winfo_exists() and not self.screen_pen.has_drawings():
                 if self.drawer_hud is None or not self.drawer_hud.winfo_exists() or self.drawer_hud.state() == "withdrawn":
                     self.screen_pen.hide_pen_hud()
-                else:
-                    self.screen_pen.reset_and_clear()
 
     def _raise_hud_peers(self):
         if self.drawer_hud and self.drawer_hud.winfo_exists() and self.drawer_hud.state() != "withdrawn":
@@ -117,6 +117,7 @@ class NovaboardApp:
                 theme_manager=self.theme_mgr,
                 on_raise_peers=self._raise_hud_peers,
                 on_return_to_main=self.show_main_mode,
+                get_peer_windows=lambda: [self.drawer_hud],
             )
             if expand and self.screen_pen._is_collapsed:
                 self.screen_pen.toggle_collapse()
@@ -157,6 +158,9 @@ class NovaboardApp:
         self.ensure_screen_pen(expand=False)
 
     def show_main_mode(self):
+        if self.screen_pen and self.screen_pen.winfo_exists() and self.screen_pen.has_drawings():
+            if not self.screen_pen.confirm_discard_drawings():
+                return
         if self.drawer_hud and self.drawer_hud.winfo_exists():
             self.drawer_hud.withdraw()
         if self.screen_pen and self.screen_pen.winfo_exists():
@@ -166,6 +170,10 @@ class NovaboardApp:
         self.main_window.lift()
 
     def on_main_close(self):
+        try:
+            self.main_window.tab_tools._autosave_notes()
+        except Exception:
+            pass
         if self.screen_pen and self.screen_pen.winfo_exists():
             try:
                 self.screen_pen.destroy()

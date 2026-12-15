@@ -147,7 +147,13 @@ class SoundPlayer:
                 (440.00, 0.240, min(0.95, 0.52 * v_mul), 0.010, 0.12),
             ])
 
-            self._temp_dir = os.path.join(tempfile.gettempdir(), "novaboard_sounds_v2")
+            # Kullanıcıya özel klasör: Pardus'ta birden fazla öğretmen hesabı aynı /tmp'yi paylaşır
+            try:
+                import getpass
+                user_tag = "".join(ch for ch in getpass.getuser() if ch.isalnum()) or "user"
+            except Exception:
+                user_tag = "user"
+            self._temp_dir = os.path.join(tempfile.gettempdir(), f"novaboard_sounds_v2_{user_tag}")
             os.makedirs(self._temp_dir, exist_ok=True)
             for key, data in self._cache.items():
                 path = os.path.join(self._temp_dir, f"{key}.wav")

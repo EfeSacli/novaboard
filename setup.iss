@@ -2,7 +2,7 @@
 ; Geliştirici: Efe Saçlı
 
 #define MyAppName "Novaboard"
-#define MyAppVersion "1.3.0"
+#define MyAppVersion "1.4.0"
 #define MyAppPublisher "Efe Saçlı"
 #define MyAppExeName "Novaboard.exe"
 
@@ -11,15 +11,15 @@ AppId={{D37F8A21-7890-4B12-9C44-885E220199AA}
 AppName={#MyAppName}
 AppVersion={#MyAppVersion}
 AppPublisher={#MyAppPublisher}
-AppPublisherURL=https://github.com/efesacli/sorufelek
-AppSupportURL=https://github.com/efesacli/sorufelek
-AppUpdatesURL=https://github.com/efesacli/sorufelek
+AppPublisherURL=https://github.com/EfeSacli/novaboard
+AppSupportURL=https://github.com/EfeSacli/novaboard
+AppUpdatesURL=https://github.com/EfeSacli/novaboard
 VersionInfoCompany=Efe Saçlı
 VersionInfoCopyright=Copyright (C) 2026 Efe Saçlı
 VersionInfoDescription=Novaboard Kurulum (Geliştirici: Efe Saçlı)
 VersionInfoProductName=Novaboard
-VersionInfoProductVersion=1.3.0.0
-VersionInfoVersion=1.3.0.0
+VersionInfoProductVersion=1.4.0.0
+VersionInfoVersion=1.4.0.0
 DefaultDirName={autopf}\{#MyAppName}
 DefaultGroupName={#MyAppName}
 AllowNoIcons=yes

@@ -19,16 +19,19 @@ import subprocess
 
 SURUMLER_DIR = "surumler"
 
+# Programla birlikte gelen yazı tipi (kaynak paketlerde klasör yapısı korunur)
+FONT_FILES = ["assets/fonts/Nunito[wght].ttf", "assets/fonts/OFL.txt"]
+
 APP_SOURCE_FILES = [
     "app.py", "main_window.py", "drawer_hud.py", "screen_pen.py", "notebook_overlay.py",
     "theme_manager.py", "teacher_tools.py", "vocabulary_game.py", "vocabulary_data.py",
-    "data_manager.py", "sound_effects.py", "ui_kit.py", "auto_updater.py",
+    "data_manager.py", "sound_effects.py", "ui_kit.py", "auto_updater.py", "settings_tab.py",
 ]
 
 PARDUS_SOURCE_FILES = APP_SOURCE_FILES + [
     "requirements.txt", "baslat.sh", "kurulum_pardus.sh", "novaboard.desktop",
     "icon.png", "icon.ico", "PARDUS_KULLANIM_REHBERI.txt", "README.md", "LICENSE",
-]
+] + FONT_FILES
 
 WINDOWS_EXTRA_FILES = [
     "icon.ico", "icon.png", "KULLANIM_REHBERI.txt", "Masaustune_Kisayol_Ekle.vbs", "Baslat_Windows.vbs",
@@ -42,6 +45,7 @@ PYINSTALLER_COMMON_ARGS = [
     "--icon=icon.ico",
     "--add-data=icon.ico;.",
     "--add-data=icon.png;.",
+    "--add-data=assets/fonts;assets/fonts",
     "--version-file=version_info.txt",
     "--collect-all=customtkinter",
     "--exclude-module=PIL",
@@ -139,7 +143,7 @@ def get_current_version():
                     return line.split("=", 1)[1].strip().strip("\"'")
     except Exception:
         pass
-    return "1.2.0"
+    return "0.0.0"  # CURRENT_VERSION okunamazsa yanlış sürümle paketlemek yerine fark edilsin
 
 
 def sync_version_metadata(ver_str):
@@ -172,8 +176,9 @@ def sync_version_metadata(ver_str):
             f.write(iss)
 
 
-def make_deb_package(output_deb_path, ver_str="1.2.0"):
+def make_deb_package(output_deb_path, ver_str=None):
     """MEB Fatih Akıllı Tahta (Pardus ETAP / Debian) uyumlu .deb paketini oluşturur."""
+    ver_str = ver_str or get_current_version()
     print(f"  -> Pardus ETAP .deb paketi (v{ver_str}) oluşturuluyor...")
     deb_binary = b"2.0\n"
 
@@ -217,6 +222,7 @@ def make_deb_package(output_deb_path, ver_str="1.2.0"):
             "./usr/share/applications", "./usr/share/icons", "./usr/share/icons/hicolor",
             "./usr/share/icons/hicolor/256x256", "./usr/share/icons/hicolor/256x256/apps",
             "./usr/share/doc", "./usr/share/doc/novaboard",
+            "./opt/novaboard/assets", "./opt/novaboard/assets/fonts",
         ]:
             _add_dir_to_tar(tar, d)
 
@@ -299,7 +305,9 @@ def build_pardus_packages(ver_str=None, out_dir=None):
     os.makedirs(temp_p, exist_ok=True)
     for f in PARDUS_SOURCE_FILES:
         if os.path.exists(f):
-            shutil.copy2(f, temp_p)
+            dest = os.path.join(temp_p, f)
+            os.makedirs(os.path.dirname(dest), exist_ok=True)
+            shutil.copy2(f, dest)
     if os.path.exists("customtkinter"):
         shutil.copytree(
             "customtkinter",

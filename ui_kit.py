@@ -2,11 +2,11 @@
 Novaboard - Ortak arayüz yardımcıları.
 
 Tüm pencerelerde tekrar eden üç şeyi tek yerde toplar:
-  * font()       : "Segoe UI" tabanlı CTkFont kısayolu (app.py yazı tipi seçimini buna uygular)
+  * font()       : Nunito tabanlı CTkFont kısayolu (regular / semibold / bold / extrabold)
   * Stil şablonları (BTN_*, CARD, ...) : widget özelliği -> tema anahtarı eşlemesi
   * ThemedMixin  : Widget'ları bir stil şablonuyla kaydeder; tema değişince hepsini yeniden boyar
 
-Stil şablonu örneği:  {"fg_color": "accent", "text_color": "#ffffff"}
+Stil şablonu örneği:  {"fg_color": "action", "text_color": "action_text"}
   - Değer bir tema anahtarıysa (theme_manager.THEMES içindeki) o temanın rengi kullanılır.
   - Değer "#" ile başlıyorsa veya "transparent" ise olduğu gibi kullanılır.
 """
@@ -26,45 +26,156 @@ def get_resource_path(relative_path):
     return relative_path
 
 
-MONO_FAMILY = "Consolas" if sys.platform == "win32" else "DejaVu Sans Mono"
+# Açık bir diyalog (kaydet / renk seç / onay) varken "her zaman üstte" bekçileri durur;
+# böylece tam ekran kalem katmanları diyalogları örtmez.
+_MODAL_DEPTH = [0]
 
 
-def font(size, bold=False, family="Inter", **kwargs):
-    return ctk.CTkFont(family=family, size=size, weight="bold" if bold else "normal", **kwargs)
+def modal_open():
+    return _MODAL_DEPTH[0] > 0
 
 
-def mono_font(size, bold=False, **kwargs):
-    """Sayısal veriler, loglar, sayaçlar, rozetler ve diff satırları için monospaced font."""
-    return ctk.CTkFont(family=MONO_FAMILY, size=size, weight="bold" if bold else "normal", **kwargs)
+def run_modal(fn, *args, **kwargs):
+    """fn'i (filedialog / messagebox / colorchooser çağrısı) üstte-tutma bekçileri askıdayken çalıştırır."""
+    _MODAL_DEPTH[0] += 1
+    try:
+        return fn(*args, **kwargs)
+    finally:
+        _MODAL_DEPTH[0] = max(0, _MODAL_DEPTH[0] - 1)
 
+
+# --- Yazı tipi ---------------------------------------------------------------
+# Programla birlikte gelen Nunito kullanılır; yüklenemezse sistem yazısına düşülür.
+FONT_FILE = os.path.join("assets", "fonts", "Nunito[wght].ttf")
+FALLBACK_FAMILY = "Segoe UI" if sys.platform == "win32" else "DejaVu Sans"
+USER_FAMILIES = ("Nunito", "Segoe UI", "Arial", "Tahoma")
+APP_FONT = FALLBACK_FAMILY
+_USER_FAMILY = ["Nunito"]
+
+# Değişken Nunito dosyası Windows'ta ara ağırlıkları ayrı aile adlarıyla sunar.
+_NAMED_WEIGHTS = {"extrabold": "ExtraBold", "semibold": "SemiBold"}
+
+
+def load_app_fonts(font_path=None):
+    """Nunito'yu yükler ve kullanılacak aile adını döndürür (başarısızsa sistem yazısı)."""
+    global APP_FONT
+    path = font_path or get_resource_path(FONT_FILE)
+    family = FALLBACK_FAMILY
+    if os.path.isfile(path):
+        try:
+            if ctk.FontManager.load_font(path):
+                family = "Nunito"
+        except Exception:
+            pass
+    APP_FONT = family
+    return family
+
+
+def normalize_user_family(name):
+    return name if name in USER_FAMILIES else "Nunito"
+
+
+def set_user_font_family(name):
+    _USER_FAMILY[0] = normalize_user_family(name)
+
+
+def current_family():
+    fam = _USER_FAMILY[0]
+    if fam == "Nunito":
+        return APP_FONT
+    if sys.platform != "win32" and fam == "Segoe UI":
+        return FALLBACK_FAMILY
+    return fam
+
+
+def resolve_family(weight, base_family, platform):
+    """(aile, tk ağırlığı) döndürür. weight: regular | semibold | bold | extrabold."""
+    if weight in _NAMED_WEIGHTS:
+        if base_family == "Nunito" and platform == "win32":
+            return ("Nunito " + _NAMED_WEIGHTS[weight], "normal")
+        return (base_family, "bold")
+    return (base_family, "bold" if weight == "bold" else "normal")
+
+
+def font(size, bold=False, weight=None, **kwargs):
+    kwargs.pop("family", None)
+    weight = weight or ("bold" if bold else "regular")
+    family, tk_weight = resolve_family(weight, current_family(), sys.platform)
+    return ctk.CTkFont(family=family, size=size, weight=tk_weight, **kwargs)
+
+
+# --- Şekil ve ölçüler ---------------------------------------------------------
+RADIUS_BUTTON = 12
+RADIUS_CARD = 14
+ROW_HEIGHT = 44
+BUTTON_HEIGHT = 44
 
 # --- Stil şablonları ---------------------------------------------------------
-BTN_ACCENT = {"fg_color": "accent", "hover_color": "accent_hover", "text_color": "accent_text"}
-BTN_SUCCESS = {"fg_color": "success", "hover_color": "success_hover", "text_color": "#ffffff"}
-BTN_DANGER = {"fg_color": "danger", "hover_color": "danger_hover", "text_color": "#ffffff"}
-BTN_DANGER_SOFT = {"fg_color": "danger_bg", "hover_color": "danger_hover", "text_color": "danger_text"}
-BTN_CARD = {"fg_color": "bg_card", "hover_color": "bg_hover", "text_color": "text_primary", "border_color": "border"}
-BTN_INNER = {"fg_color": "bg_card_inner", "hover_color": "bg_hover", "text_color": "text_primary", "border_color": "border"}
+# Ana eylem (mercan): bir ekranda en fazla bir tane.
+BTN_PRIMARY = {"fg_color": "action", "hover_color": "action_hover", "text_color": "action_text"}
+BTN_SECONDARY = {"fg_color": "bg_card", "hover_color": "bg_hover", "text_color": "text_primary",
+                 "border_color": "border"}
+BTN_QUIET = {"fg_color": "transparent", "hover_color": "bg_hover", "text_color": "text_secondary"}
+BTN_DANGER_SOFT = {"fg_color": "danger_bg", "hover_color": "danger_bg", "text_color": "danger_text"}
+# Seçili sınıf, seçili sekme, seçili hap (lacivert)
+BTN_SELECTED = {"fg_color": "accent", "hover_color": "accent_hover", "text_color": "accent_text"}
+
+BUTTON_KINDS = {
+    "primary": BTN_PRIMARY,
+    "secondary": BTN_SECONDARY,
+    "quiet": BTN_QUIET,
+    "danger": BTN_DANGER_SOFT,
+    "selected": BTN_SELECTED,
+}
 
 CARD = {"fg_color": "bg_card", "border_color": "border"}
-CARD_INNER = {"fg_color": "bg_card_inner", "border_color": "border"}
 
 ENTRY = {"fg_color": "input_bg", "border_color": "input_border", "text_color": "input_text",
          "placeholder_text_color": "text_muted"}
 TEXTBOX = {"fg_color": "input_bg", "border_color": "input_border", "text_color": "input_text"}
 
-OPTION_MENU = {"fg_color": "bg_card", "text_color": "text_primary", "button_color": "bg_hover",
+OPTION_MENU = {"fg_color": "bg_card_inner", "text_color": "text_primary", "button_color": "bg_card_inner",
+               "button_hover_color": "bg_hover",
                "dropdown_fg_color": "bg_card", "dropdown_text_color": "text_primary",
                "dropdown_hover_color": "bg_hover"}
-OPTION_MENU_INNER = {"fg_color": "bg_card_inner", "button_color": "bg_hover", "button_hover_color": "accent",
-                     "text_color": "text_primary"}
 
-SEGMENTED = {"fg_color": "bg_card", "selected_color": "accent", "selected_hover_color": "accent_hover",
+SEGMENTED = {"fg_color": "bg_card_inner", "selected_color": "accent", "selected_hover_color": "accent_hover",
              "unselected_color": "bg_card_inner", "unselected_hover_color": "bg_hover", "text_color": "text_primary"}
 
 TEXT_PRIMARY = {"text_color": "text_primary"}
 TEXT_SECONDARY = {"text_color": "text_secondary"}
+TEXT_MUTED = {"text_color": "text_muted"}
 TEXT_ACCENT = {"text_color": "accent"}
+
+# Öğrenci durumu: (metin, zemin anahtarı, yazı anahtarı, nokta anahtarı)
+STATUS_LABELS = {
+    "remaining": ("Sırada", "badge_remaining_bg", "badge_remaining_text", "dot_remaining"),
+    "picked": ("Söz aldı", "badge_picked_bg", "badge_picked_text", "dot_picked"),
+    "exempt": ("Muaf", "badge_exempt_bg", "badge_exempt_text", "dot_exempt"),
+}
+
+
+def ellipsize(text, max_chars):
+    """Uzun metni max_chars karakterde "…" ile keser."""
+    text = text or ""
+    if len(text) <= max_chars:
+        return text
+    return text[:max(0, max_chars - 1)] + "…"
+
+
+def fit_text(text, measure, max_px):
+    """Metni, measure(metin) piksel genişliği max_px'i aşmayacak biçimde sonuna "…" koyarak kısaltır."""
+    text = text or ""
+    if measure(text) <= max_px:
+        return text
+    lo, hi = 0, len(text)
+    while lo < hi:  # sığan en uzun önek (ikili arama)
+        mid = (lo + hi + 1) // 2
+        if measure(text[:mid].rstrip() + "…") <= max_px:
+            lo = mid
+        else:
+            hi = mid - 1
+    return text[:lo].rstrip() + "…"
 
 
 def resolve(style, theme):
@@ -213,14 +324,15 @@ def attach_context_menu(widget, theme_manager=None):
             except Exception:
                 pass
         t = theme_manager.get_theme() if theme_manager else {}
-        bg = t.get("bg_card", "#1f2937")
-        fg = t.get("text_primary", "#f9fafb")
-        abg = t.get("accent", "#0284c7")
-        afg = t.get("accent_text", "#ffffff")
+        if not t:
+            from theme_manager import THEMES, DEFAULT_THEME_ID
+            t = THEMES[DEFAULT_THEME_ID]
+        bg, fg = t["bg_card"], t["text_primary"]
+        abg, afg = t["bg_hover"], t["text_primary"]
 
         menu = tk.Menu(
             inner, tearoff=0, bg=bg, fg=fg, activebackground=abg, activeforeground=afg,
-            font=("Inter", 10), relief="flat", bd=1,
+            font=(current_family(), 11), relief="flat", bd=1,
         )
         menu.add_command(label="Yapıştır", command=lambda: paste_into_widget(widget))
         menu.add_command(label="Kopyala", command=_copy)
@@ -240,3 +352,66 @@ def attach_context_menu(widget, theme_manager=None):
     for seq in ("<Control-a>", "<Control-A>"):
         inner.bind(seq, lambda _e: (_select_all(), "break")[1])
     return widget
+
+
+# --- Ortak bileşenler ---------------------------------------------------------
+def button(parent, text, kind="secondary", command=None, theme_manager=None, **kw):
+    """Tasarım dilindeki buton. kind: primary | secondary | quiet | danger | selected.
+    Tema değişiminde yeniden boyanması için ekranlar sonucu self.styled(btn, BUTTON_KINDS[kind]) ile kaydeder."""
+    style = BUTTON_KINDS[kind]
+    opts = {
+        "text": text,
+        "command": command,
+        "height": BUTTON_HEIGHT,
+        "corner_radius": RADIUS_BUTTON,
+        "border_width": 1 if kind == "secondary" else 0,
+        "font": font(15, bold=kind in ("primary", "selected", "secondary")),
+    }
+    opts.update(kw)
+    btn = ctk.CTkButton(parent, **opts)
+    if theme_manager is not None:
+        btn.configure(**resolve(style, theme_manager.get_theme()))
+    return btn
+
+
+def status_chip(parent, status, theme, command=None):
+    """Renkli nokta + sade kelime ("Sırada", "Söz aldı", "Muaf") içeren yuvarlak durum etiketi."""
+    label, bg_key, fg_key, dot_key = STATUS_LABELS.get(status, STATUS_LABELS["remaining"])
+    cursor = "hand2" if command else ""
+    chip = ctk.CTkFrame(parent, fg_color=theme[bg_key], corner_radius=13, height=26, cursor=cursor)
+    dot = ctk.CTkFrame(chip, width=8, height=8, corner_radius=4, fg_color=theme[dot_key], cursor=cursor)
+    dot.pack(side="left", padx=(10, 6), pady=9)
+    text = ctk.CTkLabel(chip, text=label, font=font(13, bold=True), text_color=theme[fg_key],
+                        height=22, cursor=cursor)
+    text.pack(side="left", padx=(0, 12), pady=2)
+    if command:
+        for w in (chip, dot, text):
+            w.bind("<Button-1>", lambda _e: command())
+    return chip
+
+
+def menu_button(parent, items, theme_manager, **kw):
+    """"⋯" butonu; tıklanınca temalı bir menü açar. items: [(etiket, fonksiyon) | None (ayraç)]."""
+    opts = {"text": "⋯", "width": 40, "height": 40, "corner_radius": RADIUS_BUTTON,
+            "font": font(20, bold=True)}
+    opts.update(kw)
+    btn = ctk.CTkButton(parent, **opts)
+    btn.configure(**resolve(BTN_QUIET, theme_manager.get_theme()))
+
+    def _open():
+        t = theme_manager.get_theme()
+        menu = tk.Menu(btn, tearoff=0, bg=t["bg_card"], fg=t["text_primary"],
+                       activebackground=t["bg_hover"], activeforeground=t["text_primary"],
+                       font=(current_family(), 12), relief="flat", bd=1)
+        for item in items:
+            if item is None:
+                menu.add_separator()
+            else:
+                menu.add_command(label=item[0], command=item[1])
+        try:
+            menu.tk_popup(btn.winfo_rootx(), btn.winfo_rooty() + btn.winfo_height())
+        finally:
+            menu.grab_release()
+
+    btn.configure(command=_open)
+    return btn

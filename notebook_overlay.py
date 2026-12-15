@@ -1,9 +1,243 @@
+import os
 import sys
 import math
 import random
+import tempfile
+import subprocess
 from datetime import datetime
 import tkinter as tk
 import customtkinter as ctk
+
+from ui_kit import current_family, resolve_family
+
+
+def _capture_linux_desktop_bg(win):
+    """
+    Pardus / Linux X11 üzerinde Tk -transparentcolor desteklenmediği için
+    pencere gösterilmeden önce canlı masaüstü görüntüsünü yakalar.
+    Böylece animasyon sırasında siyah/lacivert arka plan çıkmadan gerçek şeffaf görünüm sağlanır.
+    Dönüş: (PhotoImage veya None, temizlenecek_geçici_dosya veya None)
+    """
+    try:
+        win.withdraw()
+        win.update_idletasks()
+    except Exception:
+        pass
+
+    tmp_png = None
+    # 1) PIL ImageGrab (tercihen ImageTk ile bellekte, yoksa PNG -> tk.PhotoImage)
+    try:
+        from PIL import ImageGrab
+        grabbed = ImageGrab.grab()
+        try:
+            from PIL import ImageTk
+            return ImageTk.PhotoImage(grabbed), None
+        except Exception:
+            fd, tmp_png = tempfile.mkstemp(prefix="novaboard_bg_", suffix=".png")
+            os.close(fd)
+            grabbed.save(tmp_png, "PNG")
+            return tk.PhotoImage(file=tmp_png), tmp_png
+    except Exception:
+        if tmp_png and os.path.exists(tmp_png):
+            try:
+                os.remove(tmp_png)
+            except Exception:
+                pass
+        tmp_png = None
+
+    # 2) Yedek: Pardus XFCE / X11 ekran görüntüsü araçları -> tk.PhotoImage (ImageTk gerektirmez)
+    for cmd_tpl in (
+        ["xfce4-screenshooter", "-f", "-s", "{out}"],
+        ["scrot", "-z", "{out}"],
+        ["import", "-window", "root", "{out}"],
+        ["gnome-screenshot", "-f", "{out}"],
+    ):
+        fd, candidate_png = tempfile.mkstemp(prefix="novaboard_bg_", suffix=".png")
+        os.close(fd)
+        try:
+            cmd = [c.format(out=candidate_png) for c in cmd_tpl]
+            res = subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=3)
+            if res.returncode == 0 and os.path.exists(candidate_png) and os.path.getsize(candidate_png) > 100:
+                return tk.PhotoImage(file=candidate_png), candidate_png
+        except Exception:
+            pass
+        if os.path.exists(candidate_png):
+            try:
+                os.remove(candidate_png)
+            except Exception:
+                pass
+
+    return None, None
+
+
+def _clear_anim_canvas(canvas: tk.Canvas, bg_item_id):
+    """Arka plan ekran görüntüsünü (varsa) koruyarak yalnızca animasyon öğelerini temizler."""
+    if bg_item_id:
+        for item in canvas.find_all():
+            if item != bg_item_id:
+                canvas.delete(item)
+    else:
+        canvas.delete("all")
+
+
+def _cleanup_tmp_bg(tmp_path):
+    if tmp_path and os.path.exists(tmp_path):
+        try:
+            os.remove(tmp_path)
+        except Exception:
+            pass
+
+
+def _rot_pt(x: float, y: float, px: float, py: float, angle_deg: float):
+    rad = math.radians(angle_deg)
+    ca, sa = math.cos(rad), math.sin(rad)
+    dx, dy = x - px, y - py
+    return px + dx * ca - dy * sa, py + dx * sa + dy * ca
+
+
+def _rot_pts(pts, px: float, py: float, angle_deg: float):
+    flat = []
+    for x, y in pts:
+        rx, ry = _rot_pt(x, y, px, py, angle_deg)
+        flat.extend([rx, ry])
+    return flat
+
+
+def _draw_detailed_bin(
+    canvas: tk.Canvas,
+    cx: float,
+    cy: float,
+    bw: float,
+    bh: float,
+    ang: float,
+    lid_angle: float,
+    s: float,
+    font_fn,
+    shadow_cx: float = None,
+    shadow_cy: float = None,
+    shadow_scale: float = 1.0,
+    show_inner_papers: bool = False,
+):
+    """
+    3B gölgeli, menteşe pimli, kapaklı ve ♻ rozetli Novaboard geri dönüşüm kovası çizer.
+    """
+    if shadow_cx is not None and shadow_cy is not None and shadow_scale > 0.15:
+        shw = (bw * 0.56) * shadow_scale
+        shh = int(12 * s) * shadow_scale
+        canvas.create_oval(
+            shadow_cx - shw, shadow_cy - shh,
+            shadow_cx + shw, shadow_cy + shh,
+            fill="#020617", outline="",
+        )
+
+    hw = bw / 2.0
+    hh = bh / 2.0
+    top_y = cy - hh + int(22 * s)
+    bot_y = cy + hh
+    inset = int(20 * s)
+
+    # Kova ağzı koyu iç derinliği
+    mouth_local = [
+        (cx - hw + int(5 * s), top_y - int(9 * s)),
+        (cx + hw - int(5 * s), top_y - int(9 * s)),
+        (cx + hw - int(4 * s), top_y + int(12 * s)),
+        (cx - hw + int(4 * s), top_y + int(12 * s)),
+    ]
+    canvas.create_polygon(_rot_pts(mouth_local, cx, cy, ang), fill="#020617", outline="#38bdf8", width=2)
+
+    # Kapak açıkken içteki buruşuk kağıtlar görünür
+    if show_inner_papers and lid_angle < -18 and abs(ang) < 115:
+        for k, p_col in enumerate(("#f8fafc", "#e2e8f0", "#fdfbf7")):
+            px_l = cx - int(32 * s) + k * int(32 * s)
+            py_l = top_y + int((k % 2) * 3 * s)
+            rx, ry = _rot_pt(px_l, py_l, cx, cy, ang)
+            r_p = int(14 * s)
+            canvas.create_oval(
+                rx - r_p, ry - r_p * 0.72, rx + r_p, ry + r_p * 0.72,
+                fill=p_col, outline="#94a3b8", width=1.5,
+            )
+
+    # Ana gövde
+    body_local = [
+        (cx - hw, top_y),
+        (cx + hw, top_y),
+        (cx + hw - inset, bot_y),
+        (cx - hw + inset, bot_y),
+    ]
+    canvas.create_polygon(_rot_pts(body_local, cx, cy, ang), fill="#0f172a", outline="#38bdf8", width=2.5)
+
+    # Sol parlama şeridi (3B derinlik)
+    hi_local = [
+        (cx - hw + int(5 * s), top_y + int(6 * s)),
+        (cx - hw * 0.42, top_y + int(6 * s)),
+        (cx - hw * 0.42 + inset * 0.45, bot_y - int(6 * s)),
+        (cx - hw + inset + int(4 * s), bot_y - int(6 * s)),
+    ]
+    canvas.create_polygon(_rot_pts(hi_local, cx, cy, ang), fill="#1e293b", outline="")
+
+    # Sağ koyu gölge şeridi
+    sh_local = [
+        (cx + hw * 0.45, top_y + int(6 * s)),
+        (cx + hw - int(5 * s), top_y + int(6 * s)),
+        (cx + hw - inset - int(4 * s), bot_y - int(6 * s)),
+        (cx + hw * 0.45 - inset * 0.45, bot_y - int(6 * s)),
+    ]
+    canvas.create_polygon(_rot_pts(sh_local, cx, cy, ang), fill="#090e1a", outline="")
+
+    # Yatay kabartma çizgileri
+    for ratio in (0.26, 0.52, 0.78):
+        ly = top_y + (bot_y - top_y) * ratio
+        lx1 = cx - hw + inset * ratio + int(4 * s)
+        lx2 = cx + hw - inset * ratio - int(4 * s)
+        p1 = _rot_pt(lx1, ly, cx, cy, ang)
+        p2 = _rot_pt(lx2, ly, cx, cy, ang)
+        canvas.create_line(p1[0], p1[1], p2[0], p2[1], fill="#334155", width=max(1, int(2 * s)))
+
+    # Üst ağız çerçevesi + parlak hat
+    rim_local = [
+        (cx - hw - int(5 * s), top_y - int(5 * s)),
+        (cx + hw + int(5 * s), top_y - int(5 * s)),
+        (cx + hw + int(2 * s), top_y + int(8 * s)),
+        (cx - hw - int(2 * s), top_y + int(8 * s)),
+    ]
+    canvas.create_polygon(_rot_pts(rim_local, cx, cy, ang), fill="#1e293b", outline="#38bdf8", width=2)
+
+    # Dairesel ♻ rozeti + "Novaboard" etiketi
+    bcx_r, bcy_r = _rot_pt(cx, cy + int(8 * s), cx, cy, ang)
+    badge_r = int(26 * s)
+    canvas.create_oval(
+        bcx_r - badge_r, bcy_r - badge_r, bcx_r + badge_r, bcy_r + badge_r,
+        fill="#082f49", outline="#0284c7", width=1.5,
+    )
+    canvas.create_text(bcx_r, bcy_r, text="♻", font=font_fn(25, bold=False), fill="#38bdf8", angle=-ang)
+    wcx, wcy = _rot_pt(cx, cy + int(47 * s), cx, cy, ang)
+    canvas.create_text(wcx, wcy, text="Novaboard", font=font_fn(7), fill="#cbd5e1", angle=-ang)
+
+    # Menteşeli kapak, menteşe pimi ve tutacak sap
+    hinge_lx = cx + hw + int(4 * s)
+    hinge_ly = top_y - int(6 * s)
+    lid_h = int(15 * s)
+    lid_local = [
+        (cx - hw - int(8 * s), hinge_ly - lid_h),
+        (hinge_lx + int(4 * s), hinge_ly - lid_h),
+        (hinge_lx + int(4 * s), hinge_ly + int(3 * s)),
+        (cx - hw - int(8 * s), hinge_ly + int(3 * s)),
+    ]
+    knob_local = [
+        (cx - int(24 * s), hinge_ly - lid_h - int(10 * s)),
+        (cx + int(24 * s), hinge_ly - lid_h - int(10 * s)),
+        (cx + int(19 * s), hinge_ly - lid_h),
+        (cx - int(19 * s), hinge_ly - lid_h),
+    ]
+    lid_opened = [_rot_pt(px, py, hinge_lx, hinge_ly, -lid_angle) for px, py in lid_local]
+    knob_opened = [_rot_pt(px, py, hinge_lx, hinge_ly, -lid_angle) for px, py in knob_local]
+    canvas.create_polygon(_rot_pts(knob_opened, cx, cy, ang), fill="#38bdf8", outline="#0284c7", width=2)
+    canvas.create_polygon(_rot_pts(lid_opened, cx, cy, ang), fill="#1e293b", outline="#38bdf8", width=2.5)
+
+    # Menteşe pimi
+    hx_w, hy_w = _rot_pt(hinge_lx, hinge_ly - int(2 * s), cx, cy, ang)
+    hr = int(5 * s)
+    canvas.create_oval(hx_w - hr, hy_w - hr, hx_w + hr, hy_w + hr, fill="#38bdf8", outline="#0f172a", width=1.5)
 
 
 class NotebookRevealOverlay(ctk.CTkToplevel):
@@ -21,6 +255,9 @@ class NotebookRevealOverlay(ctk.CTkToplevel):
         self.dm = getattr(sound_player, "dm", None)
         self.on_finish = on_finish
         self._is_closing = False
+        self._linux_bg_photo = None
+        self._linux_bg_tmp = None
+        self._bg_item_id = None
 
         self.paper_style = self.dm.get_setting("paper_style", "Kareli Defter") if self.dm else "Kareli Defter"
         self.badge_text = (
@@ -44,7 +281,6 @@ class NotebookRevealOverlay(ctk.CTkToplevel):
 
         screen_w = self.winfo_screenwidth()
         screen_h = self.winfo_screenheight()
-        self.geometry(f"{screen_w}x{screen_h}+0+0")
 
         self.transparent_key = "#000001"
         if sys.platform == "win32":
@@ -53,15 +289,27 @@ class NotebookRevealOverlay(ctk.CTkToplevel):
             except Exception:
                 pass
         else:
-            self.transparent_key = "#0f172a"
-            try:
-                self.attributes("-alpha", 0.92)
-            except Exception:
-                pass
+            self._linux_bg_photo, self._linux_bg_tmp = _capture_linux_desktop_bg(self)
+            if self._linux_bg_photo is None:
+                try:
+                    self.attributes("-alpha", 0.28)
+                except Exception:
+                    pass
+
+        self.geometry(f"{screen_w}x{screen_h}+0+0")
         self.configure(fg_color=self.transparent_key)
 
         self.canvas = tk.Canvas(self, width=screen_w, height=screen_h, bg=self.transparent_key, highlightthickness=0)
         self.canvas.pack(fill="both", expand=True)
+
+        if self._linux_bg_photo is not None:
+            self._bg_item_id = self.canvas.create_image(0, 0, image=self._linux_bg_photo, anchor="nw")
+            try:
+                self.deiconify()
+                self.lift()
+                self.attributes("-topmost", True)
+            except Exception:
+                pass
 
         self.screen_w = screen_w
         self.screen_h = screen_h
@@ -90,6 +338,8 @@ class NotebookRevealOverlay(ctk.CTkToplevel):
         self.particles = []
         self._init_particles()
         self.splash_particles = []
+        self.impact_ring_r = 0.0
+        self.impact_ring_visible = False
 
         self.phase = "paper_enter"
         self.crumple_factor = 0.0
@@ -151,7 +401,8 @@ class NotebookRevealOverlay(ctk.CTkToplevel):
 
     def _cfont(self, pt_size: int, bold: bool = True):
         px = max(10, int(round(pt_size * 1.33 * self.res_scale * self.font_corr)))
-        return ("Segoe UI", -px, "bold") if bold else ("Segoe UI", -px)
+        family, weight = resolve_family("extrabold" if bold else "regular", current_family(), sys.platform)
+        return (family, -px, weight)
 
     def _draw_particle_list(self, particle_list):
         for p in particle_list:
@@ -164,7 +415,7 @@ class NotebookRevealOverlay(ctk.CTkToplevel):
     # SAHNE ÇİZİMİ
     # =========================================================================
     def _draw_scene(self):
-        self.canvas.delete("all")
+        _clear_anim_canvas(self.canvas, self._bg_item_id)
         sw = self.screen_w
         s = self.res_scale
 
@@ -181,14 +432,23 @@ class NotebookRevealOverlay(ctk.CTkToplevel):
         if self.phase in ("bin_in", "crumple", "toss", "impact", "bin_out"):
             self._draw_trash_bin(self.bin_target_x + self.bin_shake_x, self.bin_current_y + self.bin_bounce, self.bin_w, self.bin_h)
 
+        if self.phase == "impact" and self.impact_ring_visible and self.impact_ring_r > 2:
+            rx = self.bin_target_x + self.bin_w / 2.0
+            ry = self.bin_target_y + int(18 * s)
+            rr = self.impact_ring_r
+            self.canvas.create_oval(
+                rx - rr, ry - rr * 0.42, rx + rr, ry + rr * 0.42,
+                outline="#38bdf8", width=max(1, int(2.5 * s)),
+            )
+
         if self.phase in ("impact", "bin_out") and self.splash_particles:
             self._draw_particle_list(self.splash_particles)
 
         # Sağ üst köşe atlama butonu
         btn_w, btn_h = int(190 * s), int(34 * s)
         bx1, by1 = sw - btn_w - int(20 * s), int(16 * s)
-        self.canvas.create_rectangle(bx1, by1, bx1 + btn_w, by1 + btn_h, fill="#1e293b", outline="#475569", width=1.5)
-        self.canvas.create_text(bx1 + btn_w // 2, by1 + btn_h // 2, text="✕ Geç / Kapat (ESC)", font=self._cfont(10), fill="#f8fafc")
+        self.canvas.create_rectangle(bx1, by1, bx1 + btn_w, by1 + btn_h, fill="#1F2A37", outline="#1F2A37", width=1.5)
+        self.canvas.create_text(bx1 + btn_w // 2, by1 + btn_h // 2, text="Geç  (Esc)", font=self._cfont(10), fill="#FBF7EF")
 
     def _draw_notebook_paper(self, px, py, pw, ph):
         px, py, pw, ph = int(px), int(py), int(pw), int(ph)
@@ -199,21 +459,51 @@ class NotebookRevealOverlay(ctk.CTkToplevel):
         line_col = "#1e293b" if is_dark_paper else "#e2e8f0"
         name_col = "#f8fafc" if is_dark_paper else "#0f172a"
         shadow_col = "#334155" if is_dark_paper else "#94a3b8"
+        fold_bg = "#1e293b" if is_dark_paper else "#e2e8f0"
+        fold_line = "#475569" if is_dark_paper else "#94a3b8"
 
-        for off_x, off_y, col in [(16, 16, "#0f172a"), (12, 12, "#1e293b"), (8, 8, "#334155"), (4, 4, "#475569")]:
+        # Çok katmanlı alttaki defter sayfaları ve gölge
+        for off_x, off_y, col in [(18, 18, "#0f172a"), (13, 13, "#1e293b"), (8, 8, "#334155"), (4, 4, "#64748b")]:
             ox, oy = int(off_x * s), int(off_y * s)
             self.canvas.create_rectangle(px + ox, py + oy, px + pw + ox, py + ph + oy, fill=col, outline="")
 
-        self.canvas.create_rectangle(px, py, px + pw, py + ph, fill=paper_bg, outline=paper_border, width=2)
+        # Kıvrılmış sağ-alt köşeli ana sayfa gövdesi
+        curl = int(34 * s)
+        page_poly = [
+            px, py,
+            px + pw, py,
+            px + pw, py + ph - curl,
+            px + pw - curl, py + ph,
+            px, py + ph,
+        ]
+        self.canvas.create_polygon(page_poly, fill=paper_bg, outline=paper_border, width=2)
+        # Kıvrık köşe üçgeni + iç gölgesi
+        self.canvas.create_polygon(
+            px + pw, py + ph - curl,
+            px + pw - curl, py + ph,
+            px + pw - curl, py + ph - curl,
+            fill=fold_bg, outline=fold_line, width=1.5,
+        )
 
-        for hy in (py + int(80 * s), py + ph // 2, py + ph - int(80 * s)):
-            self.canvas.create_oval(
-                px + int(20 * s), hy - int(12 * s), px + int(48 * s), hy + int(12 * s),
-                fill=self.transparent_key, outline="#94a3b8", width=2
+        # Metalik spiral halkalar (çift kavisli tel görünümü)
+        hole_fill = self.transparent_key if sys.platform == "win32" else ""
+        for hy in (py + int(85 * s), py + ph // 2, py + ph - int(85 * s)):
+            hx1, hy1 = px + int(22 * s), hy - int(12 * s)
+            hx2, hy2 = px + int(48 * s), hy + int(12 * s)
+            self.canvas.create_oval(hx1, hy1, hx2, hy2, fill=hole_fill, outline="#94a3b8", width=2)
+            self.canvas.create_arc(
+                px - int(10 * s), hy - int(11 * s), px + int(36 * s), hy + int(11 * s),
+                start=30, extent=300, style="arc", outline="#475569", width=max(2, int(4 * s)),
             )
-            self.canvas.create_line(px + int(10 * s), hy, px + int(28 * s), hy, fill="#64748b", width=3)
+            self.canvas.create_arc(
+                px - int(8 * s), hy - int(9 * s), px + int(34 * s), hy + int(9 * s),
+                start=45, extent=250, style="arc", outline="#cbd5e1", width=max(1, int(1.8 * s)),
+            )
 
-        self.canvas.create_line(px + int(58 * s), py + int(8 * s), px + int(58 * s), py + ph - int(8 * s), fill="#94a3b8", dash=(4, 5), width=1.5)
+        self.canvas.create_line(
+            px + int(58 * s), py + int(10 * s), px + int(58 * s), py + ph - int(10 * s),
+            fill="#94a3b8", dash=(4, 5), width=1.5,
+        )
 
         margin_x = px + int(76 * s)
         self.canvas.create_line(margin_x, py, margin_x, py + ph, fill="#ef4444", width=2.5)
@@ -232,16 +522,16 @@ class NotebookRevealOverlay(ctk.CTkToplevel):
 
         today_str = datetime.now().strftime("%d.%m.%Y")
         self.canvas.create_text(
-            px + pw - int(24 * s), py + int(22 * s), text=f"{self.class_name.upper()} • {today_str}",
+            px + pw - int(24 * s), py + int(22 * s), text=f"{self.class_name}  ·  {today_str}",
             font=self._cfont(10), fill="#94a3b8" if is_dark_paper else "#64748b", anchor="e",
         )
         self.canvas.create_text(
-            margin_x + int(16 * s), py + int(22 * s), text=f"{self.school_title.upper()}",
+            margin_x + int(16 * s), py + int(22 * s), text=f"{self.school_title}",
             font=self._cfont(9), fill="#94a3b8", anchor="w",
         )
 
         name_center_x = (margin_x + px + pw) // 2
-        name_center_y = py + (ph // 2) - int(15 * s)
+        name_center_y = py + (ph // 2) - int(18 * s)
         name_len = len(self.student_name)
         font_size = 54 if name_len <= 12 else (42 if name_len <= 20 else 32)
 
@@ -254,12 +544,25 @@ class NotebookRevealOverlay(ctk.CTkToplevel):
             font=self._cfont(font_size), fill=name_col,
         )
 
-        badge_y = name_center_y + int((font_size // 2 + 34) * s)
-        bw_half = max(int(175 * s), int(len(self.badge_text) * 5.2 * s))
-        bh_half = int(16 * s)
+        # İsim altında ince dekoratif vurgu çizgisi
+        ul_w = min(int(pw * 0.42), max(int(120 * s), int(name_len * 14 * s)))
+        ul_y = name_center_y + int((font_size // 2 + 12) * s)
+        self.canvas.create_line(
+            name_center_x - ul_w, ul_y, name_center_x + ul_w, ul_y,
+            fill="#C8461F", width=max(2, int(3 * s)), capstyle="round",
+        )
+
+        badge_y = ul_y + int(34 * s)
+        bw_half = max(int(180 * s), int(len(self.badge_text) * 5.4 * s))
+        bh_half = int(17 * s)
+        self.canvas.create_rectangle(
+            name_center_x - bw_half + int(3 * s), badge_y - bh_half + int(3 * s),
+            name_center_x + bw_half + int(3 * s), badge_y + bh_half + int(3 * s),
+            fill="#14293F", outline="",
+        )
         self.canvas.create_rectangle(
             name_center_x - bw_half, badge_y - bh_half, name_center_x + bw_half, badge_y + bh_half,
-            fill="#0369a1", outline="#38bdf8", width=2,
+            fill="#1F3A5F", outline="#1F3A5F", width=2,
         )
         self.canvas.create_text(
             name_center_x, badge_y, text=self.badge_text,
@@ -273,153 +576,84 @@ class NotebookRevealOverlay(ctk.CTkToplevel):
         cur_w = self.paper_w * (1.0 - f * 0.88)
         cur_h = self.paper_h * (1.0 - f * 0.88)
 
-        jx = math.sin(f * 18) * 8 * (1.0 - f)
-        jy = math.cos(f * 18) * 6 * (1.0 - f)
+        jx = math.sin(f * 20) * 9 * (1.0 - f)
+        jy = math.cos(f * 18) * 7 * (1.0 - f)
 
-        p1 = (cx - cur_w / 2 + 20 * f * math.sin(f * 6) + jx, cy - cur_h / 2 + 15 * f + jy)
-        p2 = (cx + cur_w / 2 - 25 * f + jx, cy - cur_h / 2 + 20 * f * math.cos(f * 5) + jy)
-        p3 = (cx + cur_w / 2 - 10 * f + jx, cy + cur_h / 2 - 20 * f + jy)
-        p4 = (cx - cur_w / 2 + 30 * f * math.cos(f * 7) + jx, cy + cur_h / 2 - 15 * f + jy)
+        # 8 köşeli dinamik origami buruşma çokgeni
+        ring = []
+        base_angles = [225, 270, 315, 0, 45, 90, 135, 180]
+        for idx, deg in enumerate(base_angles):
+            rad = math.radians(deg + f * 35)
+            rx = (cur_w * 0.5) * (0.88 + 0.16 * math.sin(f * 9 + idx * 1.4))
+            ry = (cur_h * 0.5) * (0.88 + 0.16 * math.cos(f * 8 + idx * 1.7))
+            ring.append((cx + rx * math.cos(rad) + jx, cy + ry * math.sin(rad) + jy))
 
-        facets = [
-            (p1, p2, "#f8fafc", "#cbd5e1"),
-            (p2, p3, "#e2e8f0", "#94a3b8"),
-            (p3, p4, "#cbd5e1", "#94a3b8"),
-            (p4, p1, "#f1f5f9", "#cbd5e1"),
-        ]
-        for a, b, fill_c, out_c in facets:
-            self.canvas.create_polygon(a[0], a[1], b[0], b[1], cx, cy, fill=fill_c, outline=out_c, width=1.5)
+        shades = ["#f8fafc", "#f1f5f9", "#e2e8f0", "#cbd5e1", "#f8fafc", "#e2e8f0", "#cbd5e1", "#f1f5f9"]
+        for i in range(len(ring)):
+            a = ring[i]
+            b = ring[(i + 1) % len(ring)]
+            self.canvas.create_polygon(
+                a[0], a[1], b[0], b[1], cx, cy,
+                fill=shades[i], outline="#94a3b8", width=1.4,
+            )
 
-        if f > 0.15:
-            for pt, col in [(p1, "#64748b"), (p2, "#64748b"), (p3, "#94a3b8"), (p4, "#94a3b8")]:
-                self.canvas.create_line(pt[0], pt[1], cx, cy, fill=col, width=2)
-            self.canvas.create_line(cx - 25 * f, cy - 12, cx + 25 * f, cy + 18, fill="#ef4444", width=2)
+        if f > 0.12:
+            for pt in ring[::2]:
+                self.canvas.create_line(pt[0], pt[1], cx, cy, fill="#64748b", width=1.8)
+            self.canvas.create_line(cx - cur_w * 0.25, cy - cur_h * 0.18, cx + cur_w * 0.25, cy + cur_h * 0.18, fill="#ef4444", width=2)
+            self.canvas.create_line(cx - cur_w * 0.22, cy + cur_h * 0.14, cx + cur_w * 0.22, cy - cur_h * 0.14, fill="#38bdf8", width=1.5)
 
     def _draw_paper_ball(self, x, y, rot):
-        r = 34
+        s = self.res_scale
+        r = int(34 * s)
         if self.phase == "toss" and self.trail_positions:
+            trail_cols = ["#1e293b", "#0369a1", "#0284c7", "#38bdf8", "#7dd3fc"]
+            n_tr = len(self.trail_positions)
             for idx, (tx, ty, _trot) in enumerate(self.trail_positions):
-                alpha_r = int(r * (0.55 + 0.15 * idx))
-                self.canvas.create_oval(tx - alpha_r, ty - alpha_r, tx + alpha_r, ty + alpha_r, fill="#334155", outline="")
+                frac = (idx + 1) / float(max(1, n_tr))
+                alpha_r = max(4, int(r * (0.28 + 0.45 * frac)))
+                col = trail_cols[min(len(trail_cols) - 1, idx)]
+                self.canvas.create_oval(tx - alpha_r, ty - alpha_r, tx + alpha_r, ty + alpha_r, fill=col, outline="")
 
         points = []
-        for i in range(12):
-            ang = math.radians(rot + i * 30)
-            rad = r + (7 if i % 2 == 0 else -6) + (3 if i % 3 == 0 else 0)
+        for i in range(14):
+            ang = math.radians(rot + i * (360.0 / 14.0))
+            rad = r + (int(7 * s) if i % 2 == 0 else -int(5 * s)) + (int(3 * s) if i % 3 == 0 else 0)
             points.extend([x + rad * math.cos(ang), y + rad * math.sin(ang)])
 
-        self.canvas.create_oval(x - r + 6, y - r + 8, x + r + 6, y + r + 8, fill="#020617", outline="")
+        self.canvas.create_oval(x - r + int(6 * s), y - r + int(8 * s), x + r + int(6 * s), y + r + int(8 * s), fill="#020617", outline="")
         self.canvas.create_polygon(points, fill="#fdfbf7", outline="#94a3b8", width=2)
+        self.canvas.create_oval(x - r * 0.6, y - r * 0.6, x + r * 0.25, y + r * 0.25, fill="#ffffff", outline="")
 
-        for k in range(5):
-            ang1 = math.radians(rot + k * 72)
-            ang2 = math.radians(rot + k * 72 + 36)
+        for k in range(6):
+            ang1 = math.radians(rot + k * 60)
+            ang2 = math.radians(rot + k * 60 + 30)
             self.canvas.create_line(x, y, x + (r - 6) * math.cos(ang1), y + (r - 6) * math.sin(ang1), fill="#cbd5e1", width=2)
             self.canvas.create_line(
                 x + 6 * math.cos(ang2), y + 6 * math.sin(ang2),
                 x + (r - 10) * math.cos(ang2), y + (r - 10) * math.sin(ang2),
-                fill="#38bdf8" if k % 2 == 0 else "#f87171", width=1.5,
+                fill="#38bdf8" if k % 2 == 0 else "#f87171", width=1.6,
             )
-
-    @staticmethod
-    def _rot_pt(x: float, y: float, px: float, py: float, angle_deg: float):
-        rad = math.radians(angle_deg)
-        ca, sa = math.cos(rad), math.sin(rad)
-        dx, dy = x - px, y - py
-        return px + dx * ca - dy * sa, py + dx * sa + dy * ca
-
-    @classmethod
-    def _rot_pts(cls, pts, px: float, py: float, angle_deg: float):
-        flat = []
-        for x, y in pts:
-            rx, ry = cls._rot_pt(x, y, px, py, angle_deg)
-            flat.extend([rx, ry])
-        return flat
 
     def _draw_trash_bin(self, bx, by, bw, bh):
         s = self.res_scale
         cx = bx + bw / 2.0
         cy = by + bh / 2.0
-        ang = self.bin_angle
-
-        # Zemin gölgesi
-        self.canvas.create_oval(
-            self.bin_target_x - int(10 * s), self.bin_target_y + bh - int(12 * s),
-            self.bin_target_x + bw + int(10 * s), self.bin_target_y + bh + int(12 * s),
-            fill="#020617", outline="",
+        _draw_detailed_bin(
+            canvas=self.canvas,
+            cx=cx,
+            cy=cy,
+            bw=bw,
+            bh=bh,
+            ang=self.bin_angle,
+            lid_angle=self.lid_angle,
+            s=s,
+            font_fn=self._cfont,
+            shadow_cx=self.bin_target_x + bw / 2.0,
+            shadow_cy=self.bin_target_y + bh,
+            shadow_scale=1.0,
+            show_inner_papers=False,
         )
-
-        hw = bw / 2.0
-        hh = bh / 2.0
-        top_y = cy - hh + int(22 * s)
-        bot_y = cy + hh
-        inset = int(20 * s)
-
-        # Kova ağzı koyu iç boşluğu
-        mouth_local = [
-            (cx - hw + int(6 * s), top_y - int(8 * s)),
-            (cx + hw - int(6 * s), top_y - int(8 * s)),
-            (cx + hw - int(4 * s), top_y + int(12 * s)),
-            (cx - hw + int(4 * s), top_y + int(12 * s)),
-        ]
-        self.canvas.create_polygon(self._rot_pts(mouth_local, cx, cy, ang), fill="#020617", outline="#38bdf8", width=2)
-
-        # Gövde
-        body_local = [
-            (cx - hw, top_y),
-            (cx + hw, top_y),
-            (cx + hw - inset, bot_y),
-            (cx - hw + inset, bot_y),
-        ]
-        self.canvas.create_polygon(
-            self._rot_pts(body_local, cx, cy, ang),
-            fill="#0f172a", outline="#38bdf8", width=2.5,
-        )
-
-        # Yatay gövde çizgileri
-        for ratio in (0.25, 0.5, 0.75):
-            ly = top_y + (bot_y - top_y) * ratio
-            lx1 = cx - hw + inset * ratio
-            lx2 = cx + hw - inset * ratio
-            p1 = self._rot_pt(lx1, ly, cx, cy, ang)
-            p2 = self._rot_pt(lx2, ly, cx, cy, ang)
-            self.canvas.create_line(p1[0], p1[1], p2[0], p2[1], fill="#334155", width=2)
-
-        # Üst ağız çerçevesi
-        rim_local = [
-            (cx - hw - int(4 * s), top_y - int(5 * s)),
-            (cx + hw + int(4 * s), top_y - int(5 * s)),
-            (cx + hw + int(2 * s), top_y + int(7 * s)),
-            (cx - hw - int(2 * s), top_y + int(7 * s)),
-        ]
-        self.canvas.create_polygon(self._rot_pts(rim_local, cx, cy, ang), fill="#1e293b", outline="#38bdf8", width=2)
-
-        # Geri dönüşüm simgesi ve NOVABOARD yazısı
-        tcx, tcy = self._rot_pt(cx, cy + int(8 * s), cx, cy, ang)
-        self.canvas.create_text(tcx, tcy, text="♻", font=self._cfont(28, bold=False), fill="#38bdf8", angle=-ang)
-        bcx, bcy = self._rot_pt(cx, cy + int(42 * s), cx, cy, ang)
-        self.canvas.create_text(bcx, bcy, text="NOVABOARD", font=self._cfont(7), fill="#94a3b8", angle=-ang)
-
-        # Menteşeli kapak ve sap (kağıt atılırken açılır, girdikten sonra kapanır)
-        hinge_lx = cx + hw + int(4 * s)
-        hinge_ly = top_y - int(6 * s)
-        lid_h = int(14 * s)
-        lid_local = [
-            (cx - hw - int(7 * s), hinge_ly - lid_h),
-            (hinge_lx + int(3 * s), hinge_ly - lid_h),
-            (hinge_lx + int(3 * s), hinge_ly + int(3 * s)),
-            (cx - hw - int(7 * s), hinge_ly + int(3 * s)),
-        ]
-        knob_local = [
-            (cx - int(22 * s), hinge_ly - lid_h - int(10 * s)),
-            (cx + int(22 * s), hinge_ly - lid_h - int(10 * s)),
-            (cx + int(18 * s), hinge_ly - lid_h),
-            (cx - int(18 * s), hinge_ly - lid_h),
-        ]
-        lid_opened = [self._rot_pt(px, py, hinge_lx, hinge_ly, -self.lid_angle) for px, py in lid_local]
-        knob_opened = [self._rot_pt(px, py, hinge_lx, hinge_ly, -self.lid_angle) for px, py in knob_local]
-        self.canvas.create_polygon(self._rot_pts(knob_opened, cx, cy, ang), fill="#38bdf8", outline="#0f172a", width=2)
-        self.canvas.create_polygon(self._rot_pts(lid_opened, cx, cy, ang), fill="#1e293b", outline="#38bdf8", width=2.5)
 
     # =========================================================================
     # ANİMASYON AŞAMALARI
@@ -459,7 +693,7 @@ class NotebookRevealOverlay(ctk.CTkToplevel):
             self.phase = "display"
             self.after(int(750 * self.speed_mul), self._step_bin_slide_up)
 
-        self._run_frames(max(4, int(8 * self.speed_mul)), 14, _frame, _done)
+        self._run_frames(max(4, int(9 * self.speed_mul)), 14, _frame, _done)
 
     def _step_bin_slide_up(self):
         if self._is_closing:
@@ -468,14 +702,17 @@ class NotebookRevealOverlay(ctk.CTkToplevel):
         start_y = self.screen_h + 80
 
         def _frame(_step, progress):
-            eased = 1.0 - math.pow(1.0 - progress, 2)
+            # Hafif yaylanmalı (ease-out-back) giriş
+            t = progress - 1.0
+            c1 = 1.7
+            eased = 1.0 + (c1 + 1.0) * (t ** 3) + c1 * (t ** 2)
             self.bin_current_y = start_y - eased * (start_y - self.bin_target_y)
 
         def _done():
             self.bin_current_y = self.bin_target_y
-            self.after(40, self._step_crumple_paper)
+            self.after(35, self._step_crumple_paper)
 
-        self._run_frames(7, 14, _frame, _done)
+        self._run_frames(8, 14, _frame, _done)
 
     def _step_crumple_paper(self):
         if self._is_closing:
@@ -485,16 +722,17 @@ class NotebookRevealOverlay(ctk.CTkToplevel):
 
         def _frame(_step, progress):
             self.crumple_factor = progress
-            # Kağıt buruşturulup fırlatılmaya hazırlanırken kapak açılır
+            # Kağıt buruşturulurken kapak hafif taşmalı olarak açılır
             eased = 1.0 - (1.0 - progress) ** 2
-            self.lid_angle = -115.0 * eased
+            overshoot = math.sin(progress * math.pi) * 7.0
+            self.lid_angle = -115.0 * eased - overshoot
 
         def _done():
             self.crumple_factor = 1.0
             self.lid_angle = -115.0
-            self.after(30, self._step_toss_ball)
+            self.after(25, self._step_toss_ball)
 
-        self._run_frames(8, 14, _frame, _done)
+        self._run_frames(9, 14, _frame, _done)
 
     def _step_toss_ball(self):
         if self._is_closing:
@@ -508,26 +746,28 @@ class NotebookRevealOverlay(ctk.CTkToplevel):
 
         def _frame(_step, t):
             self.trail_positions.append((self.ball_x, self.ball_y, self.ball_rot))
-            if len(self.trail_positions) > 3:
+            if len(self.trail_positions) > 5:
                 self.trail_positions.pop(0)
             self.ball_x = start_x + (target_x - start_x) * t
-            self.ball_y = start_y + (target_y - start_y) * t - 230 * math.sin(math.pi * t)
-            self.ball_rot = int(t * 720)
+            self.ball_y = start_y + (target_y - start_y) * t - int(245 * self.res_scale) * math.sin(math.pi * t)
+            self.ball_rot = int(t * 780)
 
         def _done():
             self.sound.play_trash_swish()
             self._step_basket_impact()
 
-        self._run_frames(10, 14, _frame, _done)
+        self._run_frames(11, 14, _frame, _done)
 
     def _step_basket_impact(self):
         if self._is_closing:
             return
         self.phase = "impact"
         self.ball_y = self.screen_h + 200
+        self.impact_ring_visible = True
+        self.impact_ring_r = 10.0
         self._init_splash_particles()
 
-        total_frames = 14
+        total_frames = 15
         idx = 0
         s = self.res_scale
 
@@ -538,34 +778,41 @@ class NotebookRevealOverlay(ctk.CTkToplevel):
             idx += 1
             p = idx / float(total_frames)
 
+            self.impact_ring_r = (16.0 + p * 85.0) * s
+            self.impact_ring_visible = p < 0.72
+
             for sp in self.splash_particles:
                 sp["x"] += sp["vx"] * 1.6
                 sp["y"] += sp["vy"] * 1.6
                 sp["vy"] += 0.65
-                sp["life"] -= 0.16
+                sp["life"] -= 0.14
 
-            # İlk 6 karede kapak hızla kapanır, ardından kova sağa-sola sallanıp yerine oturur
-            if p <= 0.45:
-                lid_t = p / 0.45
+            # İlk bölümde kapak hızla kapanır ve minik bir sekme yapar
+            if p <= 0.42:
+                lid_t = p / 0.42
                 self.lid_angle = -115.0 * (1.0 - lid_t ** 2)
+            elif p <= 0.60:
+                sub = (p - 0.42) / 0.18
+                self.lid_angle = -10.0 * math.sin(sub * math.pi)
             else:
                 self.lid_angle = 0.0
 
             decay = max(0.0, 1.0 - p)
-            self.bin_bounce = int(math.sin(idx * 1.6) * 12 * s * decay)
-            self.bin_shake_x = math.sin(idx * 2.1) * 9.0 * s * decay
-            self.bin_angle = math.sin(idx * 1.9) * 10.0 * decay
+            self.bin_bounce = int(math.sin(idx * 1.6) * 13 * s * decay)
+            self.bin_shake_x = math.sin(idx * 2.1) * 9.5 * s * decay
+            self.bin_angle = math.sin(idx * 1.9) * 11.0 * decay
 
             self._draw_scene()
 
             if idx < total_frames:
-                self.after(16, _bounce)
+                self.after(15, _bounce)
             else:
                 self.lid_angle = 0.0
                 self.bin_bounce = 0
                 self.bin_shake_x = 0.0
                 self.bin_angle = 0.0
-                self.after(90, self._step_bin_slide_down)
+                self.impact_ring_visible = False
+                self.after(85, self._step_bin_slide_down)
 
         _bounce()
 
@@ -588,6 +835,8 @@ class NotebookRevealOverlay(ctk.CTkToplevel):
             self.destroy()
         except Exception:
             pass
+        _cleanup_tmp_bg(self._linux_bg_tmp)
+        self._linux_bg_tmp = None
         if self.on_finish:
             try:
                 self.on_finish()
@@ -613,13 +862,15 @@ class TrashResetOverlay(ctk.CTkToplevel):
         self.sound = sound_player
         self.on_finish = on_finish
         self._is_closing = False
+        self._linux_bg_photo = None
+        self._linux_bg_tmp = None
+        self._bg_item_id = None
 
         self.overrideredirect(True)
         self.attributes("-topmost", True)
 
         screen_w = self.winfo_screenwidth()
         screen_h = self.winfo_screenheight()
-        self.geometry(f"{screen_w}x{screen_h}+0+0")
 
         self.transparent_key = "#000001"
         if sys.platform == "win32":
@@ -628,15 +879,27 @@ class TrashResetOverlay(ctk.CTkToplevel):
             except Exception:
                 pass
         else:
-            self.transparent_key = "#0f172a"
-            try:
-                self.attributes("-alpha", 0.90)
-            except Exception:
-                pass
+            self._linux_bg_photo, self._linux_bg_tmp = _capture_linux_desktop_bg(self)
+            if self._linux_bg_photo is None:
+                try:
+                    self.attributes("-alpha", 0.25)
+                except Exception:
+                    pass
+
+        self.geometry(f"{screen_w}x{screen_h}+0+0")
         self.configure(fg_color=self.transparent_key)
 
         self.canvas = tk.Canvas(self, width=screen_w, height=screen_h, bg=self.transparent_key, highlightthickness=0)
         self.canvas.pack(fill="both", expand=True)
+
+        if self._linux_bg_photo is not None:
+            self._bg_item_id = self.canvas.create_image(0, 0, image=self._linux_bg_photo, anchor="nw")
+            try:
+                self.deiconify()
+                self.lift()
+                self.attributes("-topmost", True)
+            except Exception:
+                pass
 
         self.screen_w = screen_w
         self.screen_h = screen_h
@@ -672,6 +935,7 @@ class TrashResetOverlay(ctk.CTkToplevel):
         # Dökülecek kağıt topları ve efekt parçacıkları
         self.balls = []
         self.sparkles = []
+        self.done_badge_visible = False
         self._init_balls()
 
         for key in ("<Escape>", "<space>", "<Return>"):
@@ -682,24 +946,8 @@ class TrashResetOverlay(ctk.CTkToplevel):
 
     def _cfont(self, pt_size: int, bold: bool = True):
         px = max(10, int(round(pt_size * 1.33 * self.res_scale * self.font_corr)))
-        return ("Segoe UI", -px, "bold") if bold else ("Segoe UI", -px)
-
-    @staticmethod
-    def _rot_pts(pts, px: float, py: float, angle_deg: float):
-        rad = math.radians(angle_deg)
-        ca, sa = math.cos(rad), math.sin(rad)
-        flat = []
-        for x, y in pts:
-            dx, dy = x - px, y - py
-            flat.extend([px + dx * ca - dy * sa, py + dx * sa + dy * ca])
-        return flat
-
-    @staticmethod
-    def _rot_pt(x: float, y: float, px: float, py: float, angle_deg: float):
-        rad = math.radians(angle_deg)
-        ca, sa = math.cos(rad), math.sin(rad)
-        dx, dy = x - px, y - py
-        return px + dx * ca - dy * sa, py + dx * sa + dy * ca
+        family, weight = resolve_family("extrabold" if bold else "regular", current_family(), sys.platform)
+        return (family, -px, weight)
 
     def _init_balls(self):
         s = self.res_scale
@@ -731,17 +979,22 @@ class TrashResetOverlay(ctk.CTkToplevel):
 
         # Zemin gölgesi
         self.canvas.create_oval(
-            dx - int(18 * s), self.dump_target_y + dh - int(14 * s),
-            dx + dw + int(18 * s), self.dump_target_y + dh + int(18 * s),
+            dx - int(22 * s), self.dump_target_y + dh - int(14 * s),
+            dx + dw + int(22 * s), self.dump_target_y + dh + int(20 * s),
             fill="#020617", outline="",
         )
 
-        # Tekerlekler
-        wheel_r = int(16 * s)
-        for wx in (dx + int(38 * s), dx + dw - int(38 * s)):
+        # Tekerlek ayakları ve lastik tekerlekler
+        wheel_r = int(17 * s)
+        for wx in (dx + int(42 * s), dx + dw - int(42 * s)):
             wy = dy + dh - wheel_r // 2
-            self.canvas.create_oval(wx - wheel_r, wy - wheel_r, wx + wheel_r, wy + wheel_r, fill="#1e293b", outline="#64748b", width=3)
-            self.canvas.create_oval(wx - wheel_r * 0.4, wy - wheel_r * 0.4, wx + wheel_r * 0.4, wy + wheel_r * 0.4, fill="#94a3b8", outline="")
+            self.canvas.create_rectangle(
+                wx - int(8 * s), dy + dh - int(22 * s),
+                wx + int(8 * s), wy,
+                fill="#334155", outline="#64748b", width=1.5,
+            )
+            self.canvas.create_oval(wx - wheel_r, wy - wheel_r, wx + wheel_r, wy + wheel_r, fill="#0f172a", outline="#64748b", width=3)
+            self.canvas.create_oval(wx - wheel_r * 0.45, wy - wheel_r * 0.45, wx + wheel_r * 0.45, wy + wheel_r * 0.45, fill="#94a3b8", outline="")
 
         # Çöplüğün koyu iç boşluğu (üstten görünen derinlik)
         inset = int(20 * s)
@@ -752,23 +1005,31 @@ class TrashResetOverlay(ctk.CTkToplevel):
             fill="#090d16", outline="#065f46", width=2,
         )
 
-        # Döküldükçe yükselen kağıt yığını (çöplük içi)
+        # Döküldükçe yükselen renkli/kağıt yığını (çöplük içi)
         if self.dump_fill_level > 0.05:
-            pile_h = int(min(26 * s, self.dump_fill_level * 26 * s))
-            for k in range(int(3 + self.dump_fill_level * 7)):
+            pile_h = int(min(28 * s, self.dump_fill_level * 28 * s))
+            pile_cols = ("#fdfbf7", "#f1f5f9", "#e2e8f0")
+            for k in range(int(4 + self.dump_fill_level * 8)):
                 px = dx + int(40 * s) + ((k * 37) % int(dw - 80 * s))
                 py = dy + int(34 * s) - (k % 3) * int(4 * s) - pile_h // 3
                 pr = int(15 * s)
-                self.canvas.create_oval(px - pr, py - pr * 0.65, px + pr, py + pr * 0.65, fill="#f1f5f9", outline="#94a3b8", width=1.5)
+                self.canvas.create_oval(
+                    px - pr, py - pr * 0.65, px + pr, py + pr * 0.65,
+                    fill=pile_cols[k % len(pile_cols)], outline="#94a3b8", width=1.5,
+                )
 
-        # Arkaya açılmış büyük çöplük kapağı
+        # Arkaya açılmış büyük çöplük kapağı ve destek kolu
         lid_pts = [
             dx - int(6 * s), dy + int(22 * s),
-            dx - int(30 * s), dy - int(42 * s),
-            dx + dw * 0.62, dy - int(54 * s),
-            dx + dw * 0.72, dy + int(14 * s),
+            dx - int(32 * s), dy - int(44 * s),
+            dx + dw * 0.64, dy - int(56 * s),
+            dx + dw * 0.74, dy + int(14 * s),
         ]
         self.canvas.create_polygon(lid_pts, fill="#064e3b", outline="#10b981", width=2.5)
+        self.canvas.create_line(
+            dx + int(8 * s), dy + int(18 * s), dx - int(18 * s), dy - int(36 * s),
+            fill="#34d399", width=max(2, int(3 * s)),
+        )
 
         # Ana yeşil/zümrüt çöplük konteyner gövdesi
         body_pts = [
@@ -779,126 +1040,85 @@ class TrashResetOverlay(ctk.CTkToplevel):
         ]
         self.canvas.create_polygon(body_pts, fill="#065f46", outline="#34d399", width=2.5)
 
-        # Üst kalın konteyner çerçeve dudağı
+        # 3B yan ışık ve gölge şeritleri
+        self.canvas.create_polygon([
+            dx + int(4 * s), dy + int(34 * s),
+            dx + dw * 0.28, dy + int(34 * s),
+            dx + dw * 0.28 + inset * 0.35, dy + dh - int(18 * s),
+            dx + inset + int(4 * s), dy + dh - int(18 * s),
+        ], fill="#047857", outline="")
+        self.canvas.create_polygon([
+            dx + dw * 0.72, dy + int(34 * s),
+            dx + dw - int(4 * s), dy + int(34 * s),
+            dx + dw - inset - int(4 * s), dy + dh - int(18 * s),
+            dx + dw * 0.72 - inset * 0.35, dy + dh - int(18 * s),
+        ], fill="#064e3b", outline="")
+
+        # Üst kalın konteyner çerçeve dudağı ve perçinler
         self.canvas.create_rectangle(
             dx - int(8 * s), dy + int(20 * s),
             dx + dw + int(8 * s), dy + int(38 * s),
             fill="#047857", outline="#6ee7b7", width=2,
         )
+        for rv_r in (0.06, 0.50, 0.94):
+            rx_v = dx - int(8 * s) + (dw + int(16 * s)) * rv_r
+            ry_v = dy + int(29 * s)
+            self.canvas.create_oval(rx_v - int(2.5 * s), ry_v - int(2.5 * s), rx_v + int(2.5 * s), ry_v + int(2.5 * s), fill="#a7f3d0", outline="")
 
         # Konteyner oluk çizgileri
         for rx_ratio in (0.25, 0.50, 0.75):
             rx = dx + dw * rx_ratio
             self.canvas.create_line(
                 rx, dy + int(46 * s), rx, dy + dh - int(26 * s),
-                fill="#047857", width=max(2, int(4 * s)),
+                fill="#022c22", width=max(2, int(4 * s)),
             )
 
-        # Etiket: GERİ DÖNÜŞÜM / ÇÖPLÜK
+        # Etiket plakası: "Çöp kutusu" / "Sıra yenileniyor"
+        px1, py1 = dx + int(46 * s), dy + int(dh * 0.44)
+        px2, py2 = dx + dw - int(46 * s), dy + int(dh * 0.80)
+        self.canvas.create_rectangle(px1, py1, px2, py2, fill="#022c22", outline="#34d399", width=1.5)
         self.canvas.create_text(
             dx + dw // 2, dy + dh * 0.56,
-            text="♻ ÇÖPLÜK", font=self._cfont(16, bold=True), fill="#ecfdf5",
+            text="♻ Çöp kutusu", font=self._cfont(16, bold=True), fill="#ecfdf5",
         )
         self.canvas.create_text(
             dx + dw // 2, dy + dh * 0.72,
-            text="SIRA YENİLENİYOR", font=self._cfont(8, bold=True), fill="#a7f3d0",
+            text="Sıra yenileniyor", font=self._cfont(9, bold=True), fill="#6ee7b7",
         )
+
+        # Döküm sonrası yüzen onay rozeti
+        if self.done_badge_visible:
+            bx1, by1 = dx + int(34 * s), dy - int(86 * s)
+            bx2, by2 = dx + dw - int(34 * s), dy - int(48 * s)
+            self.canvas.create_rectangle(bx1, by1, bx2, by2, fill="#1F3A5F", outline="#1F3A5F", width=2)
+            self.canvas.create_text(
+                (bx1 + bx2) / 2.0, (by1 + by2) / 2.0,
+                text="Liste yenilendi", font=self._cfont(12, bold=True), fill="#ffffff",
+            )
 
     def _draw_small_bin(self):
         s = self.res_scale
         cx, cy = self.bin_cx, self.bin_cy
         bw, bh = self.bin_w, self.bin_h
-        ang = self.bin_angle
-
-        # Kova ev konumundayken altında gölge göster
-        if abs(ang) < 25 and abs(cx - (self.bin_home_x + bw / 2.0)) < 40 * s:
-            self.canvas.create_oval(
-                self.bin_home_x - int(10 * s), self.bin_home_y + bh - int(12 * s),
-                self.bin_home_x + bw + int(10 * s), self.bin_home_y + bh + int(12 * s),
-                fill="#020617", outline="",
-            )
-
-        # Kovanın kendi yerel koordinatları (merkezi cx, cy)
-        hw = bw / 2.0
-        hh = bh / 2.0
-        top_y = cy - hh + int(22 * s)
-        bot_y = cy + hh
-        inset = int(20 * s)
-
-        # Gövde köşeleri
-        body_local = [
-            (cx - hw, top_y),
-            (cx + hw, top_y),
-            (cx + hw - inset, bot_y),
-            (cx - hw + inset, bot_y),
-        ]
-        # Kova ağzı koyu iç kısım (kapak açılınca içindeki kağıtlar görünür)
-        mouth_local = [
-            (cx - hw + int(6 * s), top_y - int(8 * s)),
-            (cx + hw - int(6 * s), top_y - int(8 * s)),
-            (cx + hw - int(4 * s), top_y + int(12 * s)),
-            (cx - hw + int(4 * s), top_y + int(12 * s)),
-        ]
-        self.canvas.create_polygon(self._rot_pts(mouth_local, cx, cy, ang), fill="#020617", outline="#38bdf8", width=2)
-
-        # Eğer henüz dökülmemişse kova ağzında buruşuk kağıtlar görünür
-        if self.lid_angle < -20 and abs(ang) < 110:
-            for k in range(3):
-                px_l = cx - int(32 * s) + k * int(32 * s)
-                py_l = top_y + int(2 * s)
-                rx, ry = self._rot_pt(px_l, py_l, cx, cy, ang)
-                r_p = int(14 * s)
-                self.canvas.create_oval(rx - r_p, ry - r_p * 0.7, rx + r_p, ry + r_p * 0.7, fill="#f8fafc", outline="#94a3b8", width=1.5)
-
-        self.canvas.create_polygon(
-            self._rot_pts(body_local, cx, cy, ang),
-            fill="#0f172a", outline="#38bdf8", width=2.5,
+        home_cx = self.bin_home_x + bw / 2.0
+        home_cy = self.bin_home_y + bh / 2.0
+        dist_from_home = math.hypot(cx - home_cx, cy - home_cy)
+        sh_scale = max(0.0, 1.0 - dist_from_home / float(max(1, int(360 * s))))
+        _draw_detailed_bin(
+            canvas=self.canvas,
+            cx=cx,
+            cy=cy,
+            bw=bw,
+            bh=bh,
+            ang=self.bin_angle,
+            lid_angle=self.lid_angle,
+            s=s,
+            font_fn=self._cfont,
+            shadow_cx=home_cx,
+            shadow_cy=self.bin_home_y + bh,
+            shadow_scale=sh_scale,
+            show_inner_papers=True,
         )
-
-        # Yatay gövde çizgileri
-        for ratio in (0.25, 0.5, 0.75):
-            ly = top_y + (bot_y - top_y) * ratio
-            lx1 = cx - hw + inset * ratio
-            lx2 = cx + hw - inset * ratio
-            p1 = self._rot_pt(lx1, ly, cx, cy, ang)
-            p2 = self._rot_pt(lx2, ly, cx, cy, ang)
-            self.canvas.create_line(p1[0], p1[1], p2[0], p2[1], fill="#334155", width=2)
-
-        # Üst ağız çerçevesi
-        rim_local = [
-            (cx - hw - int(4 * s), top_y - int(5 * s)),
-            (cx + hw + int(4 * s), top_y - int(5 * s)),
-            (cx + hw + int(2 * s), top_y + int(7 * s)),
-            (cx - hw - int(2 * s), top_y + int(7 * s)),
-        ]
-        self.canvas.create_polygon(self._rot_pts(rim_local, cx, cy, ang), fill="#1e293b", outline="#38bdf8", width=2)
-
-        # Logo yazısı
-        tcx, tcy = self._rot_pt(cx, cy + int(10 * s), cx, cy, ang)
-        self.canvas.create_text(tcx, tcy, text="♻", font=self._cfont(28, bold=False), fill="#38bdf8", angle=-ang)
-
-        # Kapak (Sağ menteşe noktasından `lid_angle` kadar açılır)
-        hinge_lx = cx + hw + int(4 * s)
-        hinge_ly = top_y - int(6 * s)
-        lid_h = int(14 * s)
-        lid_local = [
-            (cx - hw - int(7 * s), hinge_ly - lid_h),
-            (hinge_lx + int(3 * s), hinge_ly - lid_h),
-            (hinge_lx + int(3 * s), hinge_ly + int(3 * s)),
-            (cx - hw - int(7 * s), hinge_ly + int(3 * s)),
-        ]
-        # Kapak sapı
-        knob_local = [
-            (cx - int(22 * s), hinge_ly - lid_h - int(10 * s)),
-            (cx + int(22 * s), hinge_ly - lid_h - int(10 * s)),
-            (cx + int(18 * s), hinge_ly - lid_h),
-            (cx - int(18 * s), hinge_ly - lid_h),
-        ]
-        # Önce menteşe etrafında kapak açılmasını, sonra kovanın genel dönüşünü uygula
-        lid_opened = [self._rot_pt(px, py, hinge_lx, hinge_ly, -self.lid_angle) for px, py in lid_local]
-        knob_opened = [self._rot_pt(px, py, hinge_lx, hinge_ly, -self.lid_angle) for px, py in knob_local]
-        self.canvas.create_polygon(self._rot_pts(knob_opened, cx, cy, ang), fill="#38bdf8", outline="#0f172a", width=2)
-        self.canvas.create_polygon(self._rot_pts(lid_opened, cx, cy, ang), fill="#1e293b", outline="#38bdf8", width=2.5)
 
     def _draw_hand(self):
         if not self.hand_visible:
@@ -906,17 +1126,25 @@ class TrashResetOverlay(ctk.CTkToplevel):
         s = self.res_scale
         hx, hy = self.hand_x, self.hand_y
 
-        # Kol ve ceket/gömlek manşeti (sağ-üstten uzanır)
-        arm_end_x = hx + int(260 * s)
-        arm_end_y = hy - int(230 * s)
+        # Kol ve ceket manşeti (sağ-üstten uzanır)
+        arm_end_x = hx + int(280 * s)
+        arm_end_y = hy - int(245 * s)
         self.canvas.create_line(
             hx + int(28 * s), hy - int(18 * s), arm_end_x, arm_end_y,
-            fill="#059669", width=int(46 * s), capstyle="round",
+            fill="#065f46", width=int(50 * s), capstyle="round",
         )
-        # Beyaz gömlek manşeti
         self.canvas.create_line(
-            hx + int(18 * s), hy - int(12 * s), hx + int(44 * s), hy - int(36 * s),
+            hx + int(28 * s), hy - int(18 * s), arm_end_x, arm_end_y,
+            fill="#059669", width=int(40 * s), capstyle="round",
+        )
+        # Saat / bilek şeridi + beyaz gömlek manşeti
+        self.canvas.create_line(
+            hx + int(18 * s), hy - int(12 * s), hx + int(46 * s), hy - int(38 * s),
             fill="#f8fafc", width=int(42 * s), capstyle="round",
+        )
+        self.canvas.create_line(
+            hx + int(12 * s), hy - int(7 * s), hx + int(20 * s), hy - int(15 * s),
+            fill="#38bdf8", width=int(36 * s), capstyle="round",
         )
 
         # Avuç içi
@@ -927,28 +1155,32 @@ class TrashResetOverlay(ctk.CTkToplevel):
             fill="#f5cba7", outline="#a06d46", width=2.5,
         )
 
-        # Parmaklar (kavramış veya tutan görünüm)
+        # Parmaklar (kavramış veya uzanan görünüm)
         if self.hand_grip_closed:
-            for f_off in (-14, -4, 6, 16):
+            for f_off in (-15, -5, 5, 15):
                 fx = hx + int(f_off * s)
                 fy = hy + int(12 * s)
                 self.canvas.create_oval(
-                    fx - int(6 * s), fy - int(10 * s), fx + int(6 * s), fy + int(12 * s),
+                    fx - int(6 * s), fy - int(10 * s), fx + int(6 * s), fy + int(13 * s),
                     fill="#eab88f", outline="#a06d46", width=2,
                 )
             # Başparmak
             self.canvas.create_oval(
-                hx - int(26 * s), hy - int(4 * s), hx - int(8 * s), hy + int(14 * s),
+                hx - int(27 * s), hy - int(4 * s), hx - int(8 * s), hy + int(14 * s),
                 fill="#f5cba7", outline="#a06d46", width=2,
             )
         else:
-            for f_off in (-14, -4, 6, 16):
+            for f_off in (-15, -5, 5, 15):
                 fx = hx + int(f_off * s)
                 fy = hy + int(16 * s)
                 self.canvas.create_oval(
-                    fx - int(5.5 * s), fy - int(12 * s), fx + int(5.5 * s), fy + int(14 * s),
+                    fx - int(5.5 * s), fy - int(12 * s), fx + int(5.5 * s), fy + int(15 * s),
                     fill="#f5cba7", outline="#a06d46", width=2,
                 )
+            self.canvas.create_oval(
+                hx - int(28 * s), hy - int(2 * s), hx - int(10 * s), hy + int(15 * s),
+                fill="#f5cba7", outline="#a06d46", width=2,
+            )
 
     def _draw_paper_ball(self, b):
         if not b["spawned"] or b["settled"]:
@@ -958,18 +1190,19 @@ class TrashResetOverlay(ctk.CTkToplevel):
         x, y, rot = b["x"], b["y"], b["rot"]
 
         points = []
-        for i in range(10):
-            ang = math.radians(rot + i * 36)
+        for i in range(12):
+            ang = math.radians(rot + i * 30)
             rad = r + (int(4 * s) if i % 2 == 0 else -int(3 * s))
             points.extend([x + rad * math.cos(ang), y + rad * math.sin(ang)])
 
         self.canvas.create_polygon(points, fill="#fdfbf7", outline="#94a3b8", width=1.5)
         self.canvas.create_line(x - r * 0.45, y - r * 0.2, x + r * 0.45, y + r * 0.25, fill="#ef4444", width=1.5)
+        self.canvas.create_line(x - r * 0.35, y + r * 0.3, x + r * 0.35, y - r * 0.25, fill="#38bdf8", width=1.2)
         if b["label"]:
             self.canvas.create_text(x, y - r - int(9 * s), text=b["label"], font=self._cfont(8), fill="#38bdf8")
 
     def _draw_scene(self):
-        self.canvas.delete("all")
+        _clear_anim_canvas(self.canvas, self._bg_item_id)
 
         # Önce dökülen kağıtlar (çöplüğün içine düşer gibi görünmesi için konteyner arkasında)
         for b in self.balls:
@@ -1016,15 +1249,15 @@ class TrashResetOverlay(ctk.CTkToplevel):
         hinge_lx = cx + hw + int(4 * s)
         hinge_ly = top_y - int(6 * s)
         knob_lx, knob_ly = cx, hinge_ly - int(18 * s)
-        ox, oy = self._rot_pt(knob_lx, knob_ly, hinge_lx, hinge_ly, -self.lid_angle)
-        return self._rot_pt(ox, oy, cx, cy, self.bin_angle)
+        ox, oy = _rot_pt(knob_lx, knob_ly, hinge_lx, hinge_ly, -self.lid_angle)
+        return _rot_pt(ox, oy, cx, cy, self.bin_angle)
 
     def _bin_rim_handle_pos(self):
         s = self.res_scale
         cx, cy = self.bin_cx, self.bin_cy
         rx = cx + self.bin_w * 0.36
         ry = cy - self.bin_h * 0.32
-        return self._rot_pt(rx, ry, cx, cy, self.bin_angle)
+        return _rot_pt(rx, ry, cx, cy, self.bin_angle)
 
     def _step_enter(self):
         s = self.res_scale
@@ -1118,7 +1351,7 @@ class TrashResetOverlay(ctk.CTkToplevel):
             self.hand_x, self.hand_y = self._bin_rim_handle_pos()
 
             # Ağız koordinatını hesapla ve kağıtları sırayla dök
-            mouth_x, mouth_y = self._rot_pt(self.bin_cx, self.bin_cy - self.bin_h * 0.35, self.bin_cx, self.bin_cy, self.bin_angle)
+            mouth_x, mouth_y = _rot_pt(self.bin_cx, self.bin_cy - self.bin_h * 0.35, self.bin_cx, self.bin_cy, self.bin_angle)
 
             for b in self.balls:
                 if not b["spawned"] and frame_idx >= b["delay"]:
@@ -1163,6 +1396,7 @@ class TrashResetOverlay(ctk.CTkToplevel):
                 self.after(16, _tick)
             else:
                 self.dump_bounce = 0.0
+                self.done_badge_visible = True
                 self._step_return_to_spot()
 
         _tick()
@@ -1222,6 +1456,8 @@ class TrashResetOverlay(ctk.CTkToplevel):
             self.destroy()
         except Exception:
             pass
+        _cleanup_tmp_bg(self._linux_bg_tmp)
+        self._linux_bg_tmp = None
         if self.on_finish:
             try:
                 self.on_finish()
